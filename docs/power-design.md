@@ -206,11 +206,11 @@ Each step is under a minute, one ask at a time, read-only first. Nothing here is
 6. **Token storage:** driver stores and rereads the refresh token encrypted, survives a Director restart.
 7. **TurnOff:** with the console On and idle, send `TurnOff`; record the response JSON and the `powerState` over 5, 10, 20 s. Then once from `ConnectedStandby` (expected no-op), and later once mid-game, at a time the owner chooses.
 
-## 7. Open questions for the owner
+## 7. Owner decisions (2026-12-04)
 
-1. Register the Azure app on a personal Microsoft account of yours, and may the client id be kept in the driver's source (it is not a secret, and the project has no public repository)? If you would rather each dealer or owner register their own, the client id becomes a property.
-2. Which Microsoft account signs the driver in: the one that owns the console, or a dedicated adult account added to the console? The account must be 18 or older, and the console must show it as signed in with Remote features on.
-3. May the first sign-in probe (test 4) run from the VM with a throwaway Python script, or do you want it only inside the driver?
-4. Keep the cloud `WakeUp` fallback off unless test 2 shows local wake fails, or never ship it at all?
-5. Should a room OFF ever power the console down when you cannot tell whether another room still uses it, or always do nothing unless the count is known to be zero?
-6. If Microsoft ever requires signed requests, is a P-256 signing implementation inside the driver acceptable, or do you want to stop at that point and reconsider?
+1. **Client id: a property.** Each install registers its own Azure app (public client, device code allowed) and types the client id into Composer; no client id is built into the driver.
+2. **Account: the console owner's** Microsoft account, already signed in on the console with Remote features on.
+3. **Room OFF:** power the console down only when no other room is known to have it selected; otherwise leave it on and say why.
+4. **Signed requests:** if Microsoft requires request signing (P-256 ECDSA), stop and report; no P-256 in Lua without a new decision.
+
+Defaults the coordinator set (the owner may override): the first sign-in probe runs inside the driver or from a small script of our own on the VM (no third-party library downloaded); the cloud `WakeUp` fallback stays off unless the local power-on test fails.
