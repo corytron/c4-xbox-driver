@@ -1,0 +1,106 @@
+<devicedata>
+	<copyright>Copyright 2026 Cory Fair. Not affiliated with, endorsed by or sponsored by Microsoft or Snap One. Xbox and Xbox Series X are trademarks of Microsoft.</copyright>
+	<creator>c4-xbox-driver</creator>
+	<manufacturer>Microsoft</manufacturer>
+	<name>Series X Media Source (community)</name>
+	<model>Xbox Series X (simple source)</model>
+	<created>12/04/2026 12:00 PM</created>
+	<modified>12/04/2026 12:00 PM</modified>
+	<version>1</version>
+	<small image_source="c4z">images/devices_sm/xbox_series_x_16.png</small>
+	<large image_source="c4z">images/devices_lg/xbox_series_x_32.png</large>
+	<control>lua_gen</control>
+	<controlmethod>other</controlmethod>
+	<driver>DriverWorks</driver>
+	<composer_categories>
+		<category>Audio/Video</category>
+	</composer_categories>
+	<minimum_os_version>3.3.0</minimum_os_version>
+	<proxies qty="1">
+		<proxy proxybindingid="5001" primary="True" name="Xbox Series X" image_source="c4z" small_image="images/devices_sm/xbox_series_x_16.png" large_image="images/devices_lg/xbox_series_x_32.png">media_player</proxy>
+	</proxies>
+	<capabilities>
+		<has_menu>False</has_menu>
+		<has_pause>False</has_pause>
+		<has_search>False</has_search>
+		<has_repeat>False</has_repeat>
+		<has_shuffle>False</has_shuffle>
+		<has_scan_fwd>False</has_scan_fwd>
+		<has_scan_rev>False</has_scan_rev>
+		<has_skip_fwd>False</has_skip_fwd>
+		<has_skip_rev>False</has_skip_rev>
+		<!-- The Navigator (T3/T4, app, on-screen, Halo) icon for the Watch
+		     list: 70, 90 and 300 px per UIB 104/_1, plus 512 and 1024 for
+		     high-resolution app screens, as the owner's sync box driver does. -->
+		<navigator_display_option proxybindingid="5001">
+			<display_icons>
+				<Icon width="70" height="70">controller://driver/xbox_series_x/icons/xbox_series_x_70.png</Icon>
+				<Icon width="90" height="90">controller://driver/xbox_series_x/icons/xbox_series_x_90.png</Icon>
+				<Icon width="300" height="300">controller://driver/xbox_series_x/icons/xbox_series_x_300.png</Icon>
+				<Icon width="512" height="512">controller://driver/xbox_series_x/icons/xbox_series_x_512.png</Icon>
+				<Icon width="1024" height="1024">controller://driver/xbox_series_x/icons/xbox_series_x_1024.png</Icon>
+			</display_icons>
+		</navigator_display_option>
+	</capabilities>
+	<connections>
+		<connection>
+			<id>5001</id>
+			<facing>6</facing>
+			<connectionname>Xbox Series X</connectionname>
+			<type>2</type>
+			<consumer>False</consumer>
+			<audiosource>False</audiosource>
+			<videosource>False</videosource>
+			<linelevel>False</linelevel>
+			<classes>
+				<class>
+					<classname>MEDIA_PLAYER</classname>
+				</class>
+			</classes>
+		</connection>
+		<!-- The Series X has one AV port, HDMI 2.1 out on the back, carrying
+		     both picture and sound (no HDMI in, no optical, no analog). -->
+		<connection proxybindingid="5001">
+			<id>2000</id>
+			<facing>1</facing>
+			<connectionname>HDMI Out</connectionname>
+			<type>5</type>
+			<consumer>False</consumer>
+			<audiosource>False</audiosource>
+			<videosource>True</videosource>
+			<linelevel>True</linelevel>
+			<classes>
+				<class>
+					<classname>HDMI</classname>
+				</class>
+			</classes>
+		</connection>
+		<connection proxybindingid="5001">
+			<id>4000</id>
+			<facing>1</facing>
+			<connectionname>HDMI Audio Out</connectionname>
+			<type>6</type>
+			<consumer>False</consumer>
+			<audiosource>True</audiosource>
+			<videosource>False</videosource>
+			<linelevel>True</linelevel>
+			<classes>
+				<class>
+					<classname>HDMI</classname>
+				</class>
+			</classes>
+		</connection>
+	</connections>
+	<config>
+		<script file="driver.lua" encryption="0"/>
+		<documentation file="www/documentation.html"/>
+		<properties>
+			<property>
+				<name>Driver Version</name>
+				<type>STRING</type>
+				<readonly>true</readonly>
+				<default></default>
+			</property>
+		</properties>
+	</config>
+</devicedata>
