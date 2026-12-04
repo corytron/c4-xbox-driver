@@ -211,7 +211,8 @@ Each step is under a minute, one ask at a time, read-only first. Nothing here is
 1. **Client id: a property.** Each install registers its own Azure app (public client, device code allowed) and types the client id into Composer; no client id is built into the driver.
 2. **Account: the console owner's** Microsoft account, already signed in on the console with Remote features on.
 3. **Room OFF:** power the console down only when no other room is known to have it selected; otherwise leave it on and say why.
-4. **Signed requests:** if Microsoft requires request signing (P-256 ECDSA), stop and report; no P-256 in Lua without a new decision.
+4. **Console power mode: Sleep** (owner, 2026-12-04), so power-on over IP is possible; Energy-saving would leave the driver with power-off only.
+5. **Signed requests:** if Microsoft requires request signing (P-256 ECDSA), stop and report; no P-256 in Lua without a new decision.
 
 Defaults the coordinator set (the owner may override): the first sign-in probe runs inside the driver or from a small script of our own on the VM (no third-party library downloaded); the cloud `WakeUp` fallback stays off unless the local power-on test fails.
 
