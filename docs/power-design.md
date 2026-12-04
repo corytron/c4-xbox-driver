@@ -214,3 +214,7 @@ Each step is under a minute, one ask at a time, read-only first. Nothing here is
 4. **Signed requests:** if Microsoft requires request signing (P-256 ECDSA), stop and report; no P-256 in Lua without a new decision.
 
 Defaults the coordinator set (the owner may override): the first sign-in probe runs inside the driver or from a small script of our own on the VM (no third-party library downloaded); the cloud `WakeUp` fallback stays off unless the local power-on test fails.
+
+## 8. Test log
+
+- **2026-12-04, test 1 (discovery), first try: no reply.** `tools/discover.py` sent the 16-byte 0xDD00 request to the broadcast and SSDP multicast addresses, then directly to every address of the VM's /24 on port 5050: no 0xDD01 from anywhere in 3-4 s. An SSDP search found the receiver, the controller and other devices, but nothing that names itself Xbox. The console's state at the time (on, Sleep or Energy-saving), its Remote features setting and its address were not known. Not yet a negative result: repeat with the console on, Remote features enabled, and its address known.
