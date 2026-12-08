@@ -114,6 +114,12 @@
 				<default></default>
 			</property>
 			<property>
+				<name>IP Address</name>
+				<type>STRING</type>
+				<readonly>false</readonly>
+				<default></default>
+			</property>
+			<property>
 				<name>Console Name</name>
 				<type>STRING</type>
 				<readonly>true</readonly>

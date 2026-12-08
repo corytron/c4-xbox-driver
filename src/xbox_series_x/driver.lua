@@ -8,16 +8,21 @@
 -- modules and runs them unchanged on its Lua side: change them together.
 
 local PROXY = 5001
+local UDP = 6001             -- the console's SmartGlass port, for presence.lua's local checks
+local SG_PORT = 5050
 local ROOM_SOURCE_VAR = 1000 -- a room's CURRENT_SELECTED_DEVICE (a proxy id, 0 when off)
 
 local util = require("xbox.util")
 local http = require("xbox.http")
 local Auth = require("xbox.auth")
 local Power = require("xbox.power")
+local Presence = require("xbox.presence")
 
 local debug_on = false
-local auth, power
+local auth, power, presence
 local proxy_id
+local udp_online, udp_address = false, nil
+local first_online = true
 
 local function log(level, fmt, ...)
 	if level == "debug" and not debug_on then return end
@@ -75,6 +80,39 @@ local function live_id()
 	return id:match("^%x+$") and #id == 16 and id or nil
 end
 
+local function ip_address()
+	local ip = prop("IP Address"):gsub("%s", "")
+	return ip:match("^%d+%.%d+%.%d+%.%d+$") and ip or nil
+end
+
+-- The UDP connection to the console's port 5050 (the Hue driver's tested pattern: create, then
+-- NetConnect as UDP, send once ONLINE; replies come to ReceivedFromNetwork).
+local function connect_udp()
+	local ip = ip_address()
+	if udp_address and udp_address ~= ip then
+		pcall(C4.NetDisconnect, C4, UDP, SG_PORT)
+		udp_online = false
+	end
+	udp_address = ip
+	if not ip then return log("warn", "IP Address is empty: no local awake/asleep checks") end
+	C4:CreateNetworkConnection(UDP, ip)
+	C4:NetConnect(UDP, SG_PORT, "UDP")
+end
+
+function OnConnectionStatusChanged(idBinding, nPort, strStatus)
+	if idBinding ~= UDP then return end
+	udp_online = strStatus == "ONLINE"
+	log("debug", "udp %s", tostring(strStatus))
+	if udp_online and first_online and power then
+		first_online = false
+		power:read()
+	end
+end
+
+function ReceivedFromNetwork(idBinding, nPort, strData)
+	if idBinding == UDP and presence then presence:received(strData) end
+end
+
 local keepalive_cancel
 local function keepalive()
 	if keepalive_cancel then keepalive_cancel() end
@@ -113,19 +151,25 @@ function OnDriverLateInit()
 	env.auth = auth
 	env.live_id = live_id
 	env.session_id = session_id
+	env.ready = function() return udp_online and udp_address ~= nil end
+	env.send = function(data) C4:SendToNetwork(UDP, SG_PORT, data) end
+	presence = Presence.new(env)
+	env.presence = presence
 	power = Power.new(env)
 	auth.on_signed_in = function() power:read() end
 	auth:load()
 	show()
 	watch_rooms()
 	keepalive()
+	connect_udp()
 	power:read()
 end
 
 function OnPropertyChanged(name)
 	if name == "Debug Mode" then debug_on = prop(name) == "On"
 	elseif name == "Client ID" and auth then auth:set_client((prop(name):gsub("%s", "")))
-	elseif name == "Live ID" and power then power:read() end
+	elseif name == "Live ID" and power then power.name = nil power:read()
+	elseif name == "IP Address" and power then connect_udp() end
 end
 
 local ACTIONS = {

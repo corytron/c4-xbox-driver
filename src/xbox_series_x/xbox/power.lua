@@ -12,8 +12,13 @@
 -- apart; a 429 waits Retry-After (capped); a 401 invalidates the XSTS and retries once; anything
 -- else fails with its reason. A command not finished within EXPIRY seconds of its request is
 -- dropped: a stale off is never sent late (case 6). MIN_GAP seconds between two sends.
--- After an accepted command: list reads at READS seconds; the state is shown only as read, and
--- "landed" only when a read says so (section 3.4).
+-- After an accepted command: local checks (presence.lua) at READS seconds; "landed" only when a
+-- check says so (section 3.4).
+--
+-- Awake/asleep comes from the console itself (presence.lua: SmartGlass discovery on the LAN),
+-- never from the cloud list: the list lagged a TurnOff by about 2 minutes (test 7b). The list is
+-- read only for what the LAN cannot tell: the console is in this account, Remote features are on,
+-- and it is not in the middle of a system update (the off gate), and its name.
 --
 -- Rooms (case 12): the driver tells room(id, selected) from each room's CURRENT_SELECTED_DEVICE.
 -- A proxy OFF waits ROOM_SETTLE seconds (the room's variable moves after the OFF), then turns
@@ -21,6 +26,7 @@
 -- The Power Off Console action skips the room count, never the gate.
 --
 -- env: now(), after(sec, fn) -> cancel(), http(req, cb) (as auth.lua), auth (auth.lua instance),
+--      presence (presence.lua instance),
 --      live_id() (the stored Live ID or nil), session_id() (made once, stored), changed(),
 --      log(level, fmt, ...), user_agent (string)
 local util = require("xbox.util")
@@ -37,7 +43,7 @@ P.TRIES = 3
 P.RETRY_GAPS = { 5, 15 }
 P.RETRY_AFTER_MAX = 30
 P.MIN_GAP = 2
-P.READS = { 5, 10, 20 }
+P.READS = { 2, 5, 10, 20, 30 }
 
 P.ERRORS = {
 	RemoteManagementDisabled = "Remote features are off on the console",
@@ -49,7 +55,8 @@ P.ERRORS = {
 function P.new(env)
 	local self = setmetatable({ env = env }, P)
 	self.rooms = {}
-	self.state = "Unknown"   -- the console's powerState as last read, or Unknown
+	self.state = "Unknown"   -- On or Asleep as the console itself last answered (presence.lua), or Unknown
+	self.cloud_state = nil   -- the list's powerState (lags: used only for SystemUpdate)
 	self.note = ""           -- Last Command text
 	self.cmd = nil           -- the command being worked
 	self.queued = nil        -- the next one
@@ -99,13 +106,26 @@ local function read_list(self, header, cb)
 			self.name = type(found.name) == "string" and found.name:gsub("^%s+", "") or nil
 			-- booleans arrive as the strings "True"/"False" (test 5)
 			self.remote = tostring(found.remoteManagementEnabled):lower() == "true"
-			self.state = type(found.powerState) == "string" and found.powerState or "Unknown"
+			self.cloud_state = type(found.powerState) == "string" and found.powerState or "Unknown"
 		else
-			self.found, self.state = false, "Unknown"
+			self.found, self.cloud_state = false, nil
 		end
 		self.read_at = self.env.now()
 		self.env.changed()
 		cb(true, r)
+	end)
+end
+
+-- Ask the console itself (presence.lua); cb(st) with "awake", "asleep" or "unknown", after the
+-- state is updated.
+local function check_local(self, cb)
+	self.env.presence:check(function(st)
+		local s = st == "awake" and "On" or st == "asleep" and "Asleep" or "Unknown"
+		if s ~= self.state then
+			self.state = s
+			self.env.changed()
+		end
+		cb(st)
 	end)
 end
 
@@ -166,29 +186,18 @@ local function watch(self, kind)
 		w.cancel = self.env.after(delay, function()
 			w.cancel = nil
 			if self.watch ~= w then return end
-			self.env.auth:header(function(ok, header)
+			check_local(self, function(st)
 				if self.watch ~= w then return end
-				local function next_or_end()
-					if w.n < #P.READS then return step() end
+				if (kind == "off" and st == "asleep") or (kind == "on" and st == "awake") then
 					self.watch = nil
-					note(self, kind == "off" and "console did not power off (still " .. self.state .. " after " .. P.READS[#P.READS] .. " s)"
-						or "console did not wake (still " .. self.state .. " after " .. P.READS[#P.READS] .. " s)")
-					watch_ended(self)
+					note(self, kind == "off" and "console is asleep (confirmed on the LAN)" or "console is on (confirmed on the LAN)")
+					return watch_ended(self)
 				end
-				if not ok then return next_or_end() end
-				read_list(self, header, function(rok)
-					if self.watch ~= w then return end
-					if rok then
-						local landed = (kind == "off" and (self.state == "Off" or self.state == "ConnectedStandby"))
-							or (kind == "on" and self.state == "On")
-						if landed then
-							self.watch = nil
-							note(self, kind == "off" and "console is off (confirmed)" or "console is on (confirmed)")
-							return watch_ended(self)
-						end
-					end
-					next_or_end()
-				end)
+				if w.n < #P.READS then return step() end
+				self.watch = nil
+				note(self, kind == "off" and "console did not go to sleep (still answering after " .. P.READS[#P.READS] .. " s)"
+					or "console did not wake (no answer on the LAN after " .. P.READS[#P.READS] .. " s)")
+				watch_ended(self)
 			end)
 		end)
 	end
@@ -256,6 +265,16 @@ start = function(self, cmd)
 		cmd.deferred = true
 		return
 	end
+	-- The off gate, first part: ask the console. Asleep (or unreachable): nothing to send.
+	if cmd.kind == "off" and not cmd.awake then
+		return check_local(self, function(st)
+			if self.cmd ~= cmd then return end
+			if st == "asleep" then return done(self, cmd, "off: console already asleep (no answer on the LAN), nothing sent") end
+			-- awake, or unknown (no local check possible): the cloud gate and the TurnOff go ahead
+			cmd.awake = true
+			start(self, cmd)
+		end)
+	end
 	self.env.auth:header(function(ok, header, text)
 		if self.cmd ~= cmd then return end
 		if not ok then
@@ -268,9 +287,8 @@ start = function(self, cmd)
 				if not rok then return failed(self, cmd, r, "list") end
 				if not self.found then return done(self, cmd, "off refused: console not in this account (Live ID not in the list)") end
 				if not self.remote then return done(self, cmd, "off refused: Remote features are off on the console") end
-				if self.state == "Off" or self.state == "ConnectedStandby" then return done(self, cmd, "off: console already asleep, nothing sent") end
-				if self.state == "SystemUpdate" then return done(self, cmd, "off refused: the console is updating") end
-				if self.state ~= "On" then return done(self, cmd, "off refused: console state " .. self.state) end
+				-- The list's On/ConnectedStandby lags and is ignored: the LAN said awake.
+				if self.cloud_state == "SystemUpdate" then return done(self, cmd, "off refused: the console is updating") end
 				cmd.gated = true
 				start(self, cmd)
 			end)
@@ -329,10 +347,14 @@ function P:room(id, selected)
 	self.rooms[id] = selected and true or nil
 end
 
--- One list read (start-up, sign-in, the Read Console State action). Skipped while a command works.
+-- Start-up, sign-in and the Read Console State action: ask the console; read the list too while
+-- its name is unknown (the name, the account's console ids, Remote features). Skipped while a
+-- command works (its own checks are running).
 function P:read()
 	if self.cmd or self.queued then return end
 	if not self.env.live_id() then return end
+	check_local(self, function() end)
+	if self.name then return end
 	self.env.auth:header(function(ok, header)
 		if not ok then return end
 		read_list(self, header, function() end)

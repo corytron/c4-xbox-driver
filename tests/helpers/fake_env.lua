@@ -82,4 +82,23 @@ function F.cloud(env, console)
 	end
 end
 
+-- Local presence: the fake console answers a discovery probe 3 ms later while it runs (On or
+-- SystemUpdate), as the real one does (power-design.md section 10). env.udp = false: not online.
+function F.presence(env)
+	local Presence = require("xbox.presence")
+	env.ready = function() return env.udp ~= false end
+	env.probes = 0
+	local pr
+	env.send = function(data)
+		env.probes = env.probes + 1
+		local c = env.console
+		if c and (c.state == "On" or c.state == "SystemUpdate") and not env.mute then
+			env.after(0.003, function() pr:received(string.char(0xDD, 0x01, 0, 4, 0, 2) .. "cert CN=" .. c.id) end)
+		end
+	end
+	pr = Presence.new(env)
+	env.presence = pr
+	return pr
+end
+
 return F
