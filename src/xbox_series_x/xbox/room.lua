@@ -786,7 +786,7 @@ function R:asleep(now, how)
 	end
 	-- XBOX: our own TurnOff landing after a person selected the Xbox again: power.lua's WakeUp
 	-- waits for this sleep, so the room stays on.
-	if within(self.sleep_sent_at, now, room.C4_WAKE_WINDOW_MS) then
+	if within(self.own_sleep_at, now, room.C4_WAKE_WINDOW_MS) then
 		self:say("Room left on: this sleep was Control4's, and the room uses the Xbox again")
 		return
 	end
@@ -874,7 +874,9 @@ function R:own_command(kind)
 	if kind == "wake" then
 		self.wake_sent_at, self.wake_pending = now, true
 	elseif kind == "sleep" then
-		self.sleep_sent_at, self.sleep_pending = now, true
+		-- its own field: the wake guard's sleep_sent_at would ignore a person's controller wake
+		-- in the 20 s after our TurnOff (xboxroom trial 5, t=6119)
+		self.own_sleep_at = now
 	end
 end
 
