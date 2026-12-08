@@ -1,9 +1,23 @@
 <html><body style="font-family:sans-serif">
-<h2>Xbox Series X — simple media source (community)</h2>
-<p>A no-control source driver: it puts the console in each room's <b>Watch</b> list on every Navigator (touchscreens, the Control4 app, on-screen, Halo remotes) with its own icon, and gives Composer the console's real connections so Control4 routes the display and receiver to it.</p>
+<h2>Xbox Series X — media source with cloud power (community)</h2>
+<p>Puts the console in each room's <b>Watch</b> list on every Navigator with its own icon, gives Composer the console's real connections, and wakes the console and puts it to sleep through Microsoft's Xbox Live service when a room selects it or turns off.</p>
 <h3>Connections</h3>
 <ul><li><b>HDMI Out</b> (video, HDMI) — bind to the receiver's or display's HDMI input.</li>
 <li><b>HDMI Audio Out</b> (audio, HDMI) — bind to the same device's HDMI audio input.</li></ul>
-<p>The Series X has no HDMI input, optical or analog output. The driver sends no commands to the console.</p>
+<h3>Setting up power control (once)</h3>
+<ol>
+<li>On the console: Settings &gt; General &gt; Power options: <b>Sleep</b>; Settings &gt; Devices &amp; connections &gt; Remote features: <b>Enable remote features</b>.</li>
+<li>Register your own app in Microsoft Azure (portal.azure.com &gt; App registrations): <i>Personal Microsoft accounts only</i>, no redirect URI, Authentication &gt; <i>Allow public client flows</i> = Yes. Type its <b>Application (client) ID</b> into the <b>Client ID</b> property.</li>
+<li>Type the console's 16-character Live ID into <b>Live ID</b>. After sign-in, <b>Consoles In Account</b> lists the IDs on the account.</li>
+<li>Run the action <b>Start Xbox Live Sign-in</b>. <b>Sign-in Code</b> and <b>Sign-in URL</b> appear: open the URL on a phone, enter the code, and sign in with the Microsoft account that owns the console. <b>Sign-in Status</b> then shows the gamertag.</li>
+</ol>
+<h3>How it behaves</h3>
+<ul>
+<li>Room selects the Xbox: a WakeUp is sent. Room Off: after 3 s, the console is put to sleep only if no other room still has the Xbox selected; nothing is sent if it is already asleep or updating.</li>
+<li><b>Power State</b> shows only what Xbox Live reports; <b>Last Command</b> says what happened, including failures (sign-in needed, Remote features off, cloud unreachable).</li>
+<li>Commands older than 60 s are never sent. The sign-in renews itself; Microsoft ends it after 90 days without use, so the driver renews it weekly.</li>
+<li>Actions: Start Xbox Live Sign-in, Sign Out, Power On Console, Power Off Console (ignores other rooms), Read Console State.</li>
+</ul>
+<p>Needs the internet: without it, the console cannot be woken or put to sleep (the Series X ignores local power commands).</p>
 <p>Not affiliated with, endorsed by or sponsored by Microsoft or Snap One. Xbox and Xbox Series X are trademarks of Microsoft.</p>
 </body></html>
