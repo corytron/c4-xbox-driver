@@ -5,6 +5,9 @@
 -- The Xbox driver feeds it from xbox/monitor.lua (LAN presence) with Wake On Room Select and
 -- Sleep At Room Off off (power.lua owns those) and Sleep After AirPlay 0 (docs/power-design.md
 -- section 12). To update: copy again, rerun the word change, rerun the specs.
+-- Two Xbox-only changes, both marked "XBOX:" (gpu-toolkit xboxroom, 2026-12-08): own_command(),
+-- so power.lua's WakeUp/TurnOff count as this driver's own (another room's WakeUp is not a
+-- controller wake), and a sleep this driver asked for leaves a room that is back on the Xbox on.
 -- The room logic of the Xbox companion (#2): docs/v1-design.md §1 item 4
 -- and §3.5, under the owner's decisions of docs/design.md §4 (Q8 to Q16) and
 -- the rows of docs/edge-cases-control4.md (EC4) and
@@ -781,6 +784,12 @@ function R:asleep(now, how)
 		end
 		return
 	end
+	-- XBOX: our own TurnOff landing after a person selected the Xbox again: power.lua's WakeUp
+	-- waits for this sleep, so the room stays on.
+	if within(self.sleep_sent_at, now, room.C4_WAKE_WINDOW_MS) then
+		self:say("Room left on: this sleep was Control4's, and the room uses the Xbox again")
+		return
+	end
 	if cfg.room_off_delay_ms <= 0 then
 		self:room_off_due()
 		return
@@ -855,6 +864,18 @@ function R:send_box(kind, why)
 		self:say("Put the Xbox to sleep: " .. why)
 	end
 	return true
+end
+
+-- XBOX: power.lua sent a WakeUp ("wake") or TurnOff ("sleep") for some room or action; mark
+-- it as this driver's own, as send_box does, without sending anything (the wake guard then
+-- reads a wake within C4_WAKE_WINDOW_MS as Control4's).
+function R:own_command(kind)
+	local now = self:now()
+	if kind == "wake" then
+		self.wake_sent_at, self.wake_pending = now, true
+	elseif kind == "sleep" then
+		self.sleep_sent_at, self.sleep_pending = now, true
+	end
 end
 
 -- Room commands: verified, capped, never repeated ------------------------------

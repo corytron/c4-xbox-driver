@@ -230,6 +230,11 @@ function OnDriverLateInit()
 			warn = function(...) log("warn", ...) end } })
 	room_settings()
 	monitor = Monitor.new(env, presence, function(state, origin) room:on_power(state, origin) end)
+	-- Only a room's own commands: the Power On/Off actions act like a person at the console (an
+	-- action wake turns the room on to the Xbox; an action sleep turns a room on the Xbox off).
+	env.sent = function(kind, origin)
+		if origin == "room" then room:own_command(kind == "on" and "wake" or "sleep") end
+	end
 	power = Power.new(env)
 	auth.on_signed_in = function() power:read() end
 	auth:load()

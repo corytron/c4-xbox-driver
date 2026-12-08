@@ -1,0 +1,130 @@
+"""Local SmartGlass control probe (owner, 2026-12-08: media controls local or not at all).
+
+Uses the archived OpenXbox reference library (xbox-smartglass-core 1.3, Python 3.9 venv in the
+gitignored local/sgvenv) only to answer: does this Series X accept an anonymous local SmartGlass
+connection, and does it obey gamepad and media commands over it? It is a research probe, never
+part of the driver (the driver would speak the protocol itself in Lua).
+
+  local/sgvenv/bin/python tools/sg_probe.py status          connect, print state, disconnect
+  local/sgvenv/bin/python tools/sg_probe.py press DPadRight [--times 5 --gap 0.4]
+  local/sgvenv/bin/python tools/sg_probe.py media Pause
+
+The console must be awake. Nothing here touches the cloud.
+"""
+import argparse
+import asyncio
+import time
+import logging
+import os
+
+if os.environ.get("SG_DEBUG"):
+	logging.basicConfig(level=logging.DEBUG, format="%(relativeCreated)6d %(name)s %(message)s")
+
+from xbox.sg.console import Console
+from xbox.sg.enum import ConnectionState, GamePadButton, MediaControlCommand
+
+ADDRESS = "10.0.2.160"
+
+
+async def connect():
+	t0 = time.monotonic()
+	found = await Console.discover(addr=ADDRESS, tries=3, timeout=2)
+	if not found:
+		raise SystemExit("no discovery answer: is the console awake?")
+	c = found[0]
+	print(f"discovered {c.name} {c.liveid} anonymous_allowed={c.anonymous_connection_allowed} "
+		f"authenticated_allowed={c.authenticated_users_allowed} in {time.monotonic() - t0:.2f} s")
+	from xbox.sg.manager import InputManager, MediaManager
+	c.add_manager(InputManager)   # before connect, as the library's rest/consolewrap.py
+	c.add_manager(MediaManager)
+	t1 = time.monotonic()
+	state = await c.connect()  # anonymous: no userhash, no XSTS
+	print(f"connect -> {state} in {time.monotonic() - t1:.2f} s")
+	if state != ConnectionState.Connected:
+		raise SystemExit("not connected")
+	await asyncio.sleep(1)  # the console sends its status after connecting
+	try:
+		st = c.console_status
+		print("console status:", st)
+	except Exception as e:  # noqa: BLE001
+		print("console status unavailable:", e)
+	return c
+
+
+async def main():
+	ap = argparse.ArgumentParser()
+	ap.add_argument("mode", choices=["status", "press", "media", "latency"])
+	ap.add_argument("what", nargs="?")
+	ap.add_argument("--times", type=int, default=1)
+	ap.add_argument("--gap", type=float, default=0.4)
+	ap.add_argument("--wait", type=float, default=180)
+	a = ap.parse_args()
+	c = await connect()
+	try:
+		if a.mode == "press":
+			from xbox.sg.manager import InputManager
+			button = GamePadButton[a.what]
+			from xbox.sg import factory
+			im = c.managers.get("input") or next(m for m in c.managers.values() if isinstance(m, InputManager))
+			print("pairing state:", c.pairing_state)
+
+			async def pad(b):
+				# wall-clock milliseconds, as core-node (systeminput.js); the library sends seconds
+				await im._send_message(factory.gamepad(int(time.time() * 1000), b, 0, 0, 0, 0, 0, 0))
+			for i in range(a.times):
+				t = time.monotonic()
+				await pad(button)
+				await asyncio.sleep(0.1)  # core-node holds 100 ms
+				await pad(GamePadButton.Clear)
+				print(f"press {i + 1} {a.what} sent in {(time.monotonic() - t) * 1000:.0f} ms")
+				await asyncio.sleep(a.gap)
+		elif a.mode == "latency":
+			# Press a button that changes the focused title (Nexus opens the Guide, B closes it) and
+			# time the ConsoleStatus the console sends back, with the session held open.
+			from xbox.sg import factory
+			from xbox.sg.manager import InputManager
+			im = next(m for m in c.managers.values() if isinstance(m, InputManager))
+
+			def focus():
+				try:
+					return tuple((t.aum[:20], t.disposition.has_focus) for t in c.console_status.active_titles)
+				except Exception:  # noqa: BLE001
+					return None
+
+			async def pad(b):
+				await im._send_message(factory.gamepad(int(time.time() * 1000), b, 0, 0, 0, 0, 0, 0))
+			for name in (a.what or "Nexu,PadB").split(","):
+				before = focus()
+				t = time.monotonic()
+				print(f"{time.strftime('%T')} press {name}; focus {before}")
+				await pad(GamePadButton[name])
+				await asyncio.sleep(0.1)
+				await pad(GamePadButton.Clear)
+				while time.monotonic() - t < a.wait and focus() == before:
+					await asyncio.sleep(0.05)
+				dt = time.monotonic() - t
+				print(f"{time.strftime('%T')} {name}: " + (f"focus changed after {dt:.2f} s: {focus()}" if focus() != before else f"no change in {dt:.0f} s"))
+				await asyncio.sleep(2)
+		elif a.mode == "media":
+			await asyncio.sleep(1)
+			print("media state:", c.media_state)
+			title = c.title_id or 0
+			await c.media_command(title, MediaControlCommand[a.what])
+			print(f"media {a.what} sent to title {title:#x}")
+		await asyncio.sleep(1)
+	finally:
+		# The library's Console.disconnect() only resets its own state and never tells the console,
+		# which then holds the session until heartbeats time out (~3-4 min seen 2026-12-08). Send
+		# the protocol's Disconnect message first.
+		try:
+			from xbox.sg.enum import DisconnectReason
+			await c.protocol.disconnect(DisconnectReason.AppClose)  # as core-node (reason 4)
+			print("sent Disconnect (AppClose)")
+		except Exception as e:  # noqa: BLE001
+			print("disconnect message failed:", e)
+		await c.disconnect()
+		print("disconnected")
+
+
+if __name__ == "__main__":
+	asyncio.run(main())

@@ -227,6 +227,8 @@ local function send(self, cmd, header)
 		.. util.json_str(id) .. '}'
 	self.last_send = self.env.now()
 	cmd.sent = (cmd.sent or 0) + 1
+	-- room.lua (driver.lua): this WakeUp/TurnOff is Control4's own, not a person at the console
+	if self.env.sent then self.env.sent(cmd.kind, cmd.origin) end
 	self.env.http({ method = "POST", url = P.COMMANDS, body = body, headers = { Authorization = header,
 		["x-xbl-contract-version"] = "4", skillplatform = "RemoteManagement",
 		["Content-Type"] = "application/json", Accept = "application/json" } }, function(r)
