@@ -147,6 +147,15 @@ local function failed(self, cmd, r, what)
 	done(self, cmd, cmd.kind .. " failed: " .. what .. " HTTP " .. tostring(r.code) .. " " .. util.snippet(r.body, 80))
 end
 
+-- The off's reads ended: start a WakeUp that waited for them.
+local function watch_ended(self)
+	local cmd = self.cmd
+	if cmd and cmd.deferred then
+		cmd.deferred = nil
+		start(self, cmd)
+	end
+end
+
 local function watch(self, kind)
 	if self.watch and self.watch.cancel then self.watch.cancel() end
 	local w = { kind = kind, t0 = self.env.now(), n = 0 }
@@ -164,6 +173,7 @@ local function watch(self, kind)
 					self.watch = nil
 					note(self, kind == "off" and "console did not power off (still " .. self.state .. " after " .. P.READS[#P.READS] .. " s)"
 						or "console did not wake (still " .. self.state .. " after " .. P.READS[#P.READS] .. " s)")
+					watch_ended(self)
 				end
 				if not ok then return next_or_end() end
 				read_list(self, header, function(rok)
@@ -173,7 +183,8 @@ local function watch(self, kind)
 							or (kind == "on" and self.state == "On")
 						if landed then
 							self.watch = nil
-							return note(self, kind == "off" and "console is off (confirmed)" or "console is on (confirmed)")
+							note(self, kind == "off" and "console is off (confirmed)" or "console is on (confirmed)")
+							return watch_ended(self)
 						end
 					end
 					next_or_end()
@@ -185,6 +196,21 @@ local function watch(self, kind)
 end
 
 local function send(self, cmd, header)
+	-- The expiry again at the POST: the sign-in chain and the gate read can take longer than the
+	-- minute (xboxsim found a WakeUp sent 71 s after its request: a 429, a 401, a slow token refresh).
+	if self.env.now() > cmd.at + P.EXPIRY then
+		return done(self, cmd, cmd.kind .. " dropped: older than " .. P.EXPIRY .. " s")
+	end
+	-- A room off counts the rooms again at the POST: it may have waited behind another command
+	-- while a room selected the console (xboxsim: a TurnOff 9 s into a room's use).
+	if cmd.kind == "off" and cmd.origin == "room" and self:room_count() > 0 then
+		return done(self, cmd, "room off: console left on, " .. self:room_count() .. " other room(s) still use it")
+	end
+	-- A TurnOff ends a WakeUp's reads: they would report "did not wake" for an off asked since.
+	if cmd.kind == "off" and self.watch and self.watch.kind == "on" then
+		if self.watch.cancel then self.watch.cancel() end
+		self.watch = nil
+	end
 	local id = self.env.live_id()
 	local name = cmd.kind == "off" and "TurnOff" or "WakeUp"
 	local body = '{"destination":"Xbox","type":"Power","command":"' .. name .. '","sessionId":'
@@ -224,6 +250,12 @@ start = function(self, cmd)
 		return
 	end
 	if not self.env.live_id() then return done(self, cmd, cmd.kind .. " failed: Live ID is empty") end
+	-- A WakeUp right behind a TurnOff can reach a console that has not gone to sleep yet, which
+	-- ignores it and then sleeps (xboxsim): wait until the off is seen to land or its reads end.
+	if cmd.kind == "on" and self.watch and self.watch.kind == "off" then
+		cmd.deferred = true
+		return
+	end
 	self.env.auth:header(function(ok, header, text)
 		if self.cmd ~= cmd then return end
 		if not ok then
@@ -261,12 +293,15 @@ function P:request(kind, origin)
 	local cmd = { kind = kind, origin = origin, at = self.env.now(), tries = 0, id = self.seq }
 	if self.queued then self.env.log("info", "power: %s replaces the queued %s", kind, self.queued.kind) end
 	self.queued = cmd
-	-- An on cancels an off that has not been sent yet (still at its gate or waiting to retry).
-	if kind == "on" and self.cmd and self.cmd.kind == "off" and not (self.cmd.sent and self.cmd.sent > 0) then
+	-- An on cancels the off being worked, at any stage: a retry of a TurnOff must not go out after
+	-- a room asked for the console (xboxsim found a retry sent 13 s into a room's use). If that off
+	-- had been POSTed, it may still land: its reads run, and the WakeUp waits for them.
+	if kind == "on" and self.cmd and self.cmd.kind == "off" then
 		local old = self.cmd
 		if old.wait then old.wait() old.wait = nil end
 		self.cmd = nil
 		note(self, "off cancelled: on requested")
+		if old.sent and old.sent > 0 then watch(self, "off") end
 	end
 	pump(self)
 end

@@ -214,4 +214,63 @@ describe("power", function()
 		assert.are.equal(0, env.count("/commands"))
 		assert.truthy(power.note:find("not in this account"))
 	end)
+
+	describe("xboxsim findings (2026-12-08)", function()
+		it("drops a command whose sign-in chain ran past the minute", function()
+			local env, _, power = setup()
+			env.latency = 35 -- token refresh, user.auth and xsts each take 35 s
+			power:request("on", "room")
+			env.run(300)
+			assert.are.equal(0, env.count("/commands"))
+			assert.truthy(power.note:find("dropped"))
+		end)
+		it("an ON cancels a TurnOff waiting to retry", function()
+			local env, _, power = setup()
+			local cloud = env.answer
+			env.answer = function(req)
+				if req.url:find("/commands") and req.body:find("TurnOff") then return { ok = false, code = 503 } end
+				return cloud(req)
+			end
+			power:request("off", "action")
+			env.run(4) -- the first TurnOff failed; a retry waits 5 s
+			power:proxy_on()
+			env.run(60)
+			local offs = 0
+			for _, r in ipairs(env.reqs) do if r.body and r.body:find("TurnOff") then offs = offs + 1 end end
+			assert.are.equal(1, offs)
+			assert.are.equal("On", env.console.state)
+		end)
+		it("a WakeUp waits until an accepted TurnOff has landed", function()
+			local env, _, power = setup()
+			env.console.lag = 8
+			power:request("off", "action")
+			env.run(2) -- TurnOff accepted, console still On
+			power:proxy_on()
+			env.run(60)
+			assert.are.equal("On", env.console.state)
+			local t_off, t_on
+			for _, r in ipairs(env.reqs) do
+				if r.body and r.body:find("TurnOff") then t_off = r.t end
+				if r.body and r.body:find("WakeUp") then t_on = r.t end
+			end
+			assert.is_true(t_on >= t_off + 8)
+		end)
+		it("a queued room off counts the rooms again before the POST", function()
+			local env, _, power = setup()
+			local cloud = env.answer
+			local n = 0
+			env.answer = function(req)
+				if req.url:find("/commands") then n = n + 1; if n == 1 then return { ok = false, code = 503 } end end
+				return cloud(req)
+			end
+			power:proxy_on()   -- WakeUp fails once and retries 5 s later
+			env.run(1)
+			power:proxy_off()  -- settles at 4 s with no room: the off queues behind the WakeUp
+			env.run(3.5)
+			power:room(2, true) -- another room selects the console before the off runs
+			env.run(60)
+			for _, r in ipairs(env.reqs) do assert.is_nil(r.body and r.body:find("TurnOff")) end
+			assert.truthy(power.note:find("other room") or power.note:find("on %(confirmed%)"))
+		end)
+	end)
 end)
