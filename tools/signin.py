@@ -27,6 +27,7 @@ import urllib.request
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "local")
 LOGIN = "https://login.microsoftonline.com/consumers/oauth2/v2.0/"
 SCOPE = "XboxLive.signin offline_access"
+USER_AGENT = "c4-xbox-driver/1.0"  # the default Python-urllib agent drew a gateway 403 (test 5)
 
 
 def save(name, data):
@@ -39,7 +40,8 @@ def save(name, data):
 
 def call(url, form=None, body=None, headers=None, method=None):
 	"""Return (status, parsed json or text, response headers)."""
-	h = dict(headers or {})
+	h = {"User-Agent": USER_AGENT}
+	h.update(headers or {})
 	data = None
 	if form is not None:
 		data = urllib.parse.urlencode(form).encode()
