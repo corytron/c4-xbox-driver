@@ -50,6 +50,8 @@ local function finish(self, c, state)
 	self.state = state
 	self.at = self.env.now()
 	for _, cb in ipairs(c.cbs) do cb(state) end
+	-- monitor.lua sees every result, after the callers
+	if self.listener then self.listener(state) end
 end
 
 -- Start a check; cb(state) with "awake" or "asleep". A check already running takes the new

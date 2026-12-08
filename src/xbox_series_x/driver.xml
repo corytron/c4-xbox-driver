@@ -168,6 +168,37 @@
 				<default></default>
 			</property>
 			<property>
+				<name>Room Follows Console</name>
+				<type>LIST</type>
+				<items>
+					<item>On</item>
+					<item>Off</item>
+				</items>
+				<default>On</default>
+			</property>
+			<property>
+				<name>Switch From Another Source</name>
+				<type>LIST</type>
+				<items>
+					<item>Yes</item>
+					<item>No</item>
+				</items>
+				<default>Yes</default>
+			</property>
+			<property>
+				<name>Room Off Delay (s)</name>
+				<type>RANGED_INTEGER</type>
+				<minimum>0</minimum>
+				<maximum>300</maximum>
+				<default>2</default>
+			</property>
+			<property>
+				<name>Last Room Action</name>
+				<type>STRING</type>
+				<readonly>true</readonly>
+				<default></default>
+			</property>
+			<property>
 				<name>Debug Mode</name>
 				<type>LIST</type>
 				<items>
@@ -200,4 +231,10 @@
 			</action>
 		</actions>
 	</config>
+	<events>
+		<event><id>1</id><name>Xbox Woke</name><description>When NAME sees the Xbox wake up on the network</description><sort_order>0</sort_order></event>
+		<event><id>2</id><name>Xbox Slept</name><description>When NAME sees the Xbox go to sleep on the network</description><sort_order>1</sort_order></event>
+		<event><id>3</id><name>Turned Room On</name><description>When NAME turns the room on to the Xbox</description><sort_order>2</sort_order></event>
+		<event><id>4</id><name>Turned Room Off</name><description>When NAME turns the room off after the Xbox slept</description><sort_order>3</sort_order></event>
+	</events>
 </devicedata>

@@ -3,24 +3,30 @@
 -- is a room's source; ON and OFF from the room wake the console and put it to sleep through
 -- xccs.xboxlive.com, under the owner's own Azure app and Microsoft sign-in.
 --
--- The logic lives in xbox/auth.lua (sign-in, tokens) and xbox/power.lua (commands, rooms,
--- read-back); this file wires them to Director. ~/projects/gpu-toolkit's xboxsim models the two
+-- The logic lives in xbox/auth.lua (sign-in, tokens), xbox/power.lua (commands, rooms,
+-- read-back), xbox/presence.lua (awake/asleep on the LAN), xbox/monitor.lua (watching it all the
+-- time) and xbox/room.lua (the Apple TV companion's room logic: the driver's own room follows a
+-- console woken or put to sleep by hand); this file wires them to Director. ~/projects/gpu-toolkit's xboxsim models the two
 -- modules and runs them unchanged on its Lua side: change them together.
 
 local PROXY = 5001
 local UDP = 6001             -- the console's SmartGlass port, for presence.lua's local checks
 local SG_PORT = 5050
 local ROOM_SOURCE_VAR = 1000 -- a room's CURRENT_SELECTED_DEVICE (a proxy id, 0 when off)
+-- the own room's variables room.lua reads: selected device, power, the two links, media scene
+local ROOM_VARS = { 1000, 1010, 1026, 1027, 1030 }
 
 local util = require("xbox.util")
 local http = require("xbox.http")
 local Auth = require("xbox.auth")
 local Power = require("xbox.power")
 local Presence = require("xbox.presence")
+local Monitor = require("xbox.monitor")
+local Room = require("xbox.room")
 
 local debug_on = false
-local auth, power, presence
-local proxy_id
+local auth, power, presence, monitor, room
+local proxy_id, own_room
 local udp_online, udp_address = false, nil
 local first_online = true
 
@@ -120,23 +126,85 @@ local function keepalive()
 	keepalive_cancel = after(next_in, keepalive)
 end
 
+local function listen(rid, var)
+	local rok, err = pcall(C4.RegisterVariableListener, C4, rid, var)
+	if not rok then log("warn", "rooms: no listener on room %d variable %d: %s", rid, var, tostring(err)) end
+end
+
 local function watch_rooms()
 	local ok, rooms = pcall(C4.GetDevicesByC4iName, C4, "roomdevice.c4i")
 	if not ok or type(rooms) ~= "table" then return log("warn", "rooms: Director gave no room list") end
 	for id in pairs(rooms) do
 		local rid = tonumber(id)
-		if rid then
-			local rok, err = pcall(C4.RegisterVariableListener, C4, rid, ROOM_SOURCE_VAR)
-			if not rok then log("warn", "rooms: no listener on room %d: %s", rid, tostring(err)) end
-		end
+		if rid and rid ~= own_room then listen(rid, ROOM_SOURCE_VAR) end
 	end
+	if own_room then for _, var in ipairs(ROOM_VARS) do listen(own_room, var) end end
 end
 
 function OnWatchedVariableChanged(idDevice, idVariable, strValue)
-	if tonumber(idVariable) ~= ROOM_SOURCE_VAR or not power then return end
+	if not power then return end
+	local rid, var = tonumber(idDevice), tonumber(idVariable)
+	if rid == own_room and room then room:on_room_variable(var, strValue) end
+	if var ~= ROOM_SOURCE_VAR then return end
 	local selected = proxy_id ~= nil and tonumber(strValue) == proxy_id
-	power:room(tonumber(idDevice), selected)
+	power:room(rid, selected)
 	log("debug", "room %s source %s (%s)", tostring(idDevice), tostring(strValue), selected and "the Xbox" or "other")
+end
+
+-- room.lua: the room follows the console. Wake On Room Select and Sleep At Room Off stay off
+-- (power.lua does those for every room through the proxy's ON and OFF); no AirPlay rule.
+local ROOM_SETTINGS = {
+	["Room Follows Console"] = "automation",
+	["Switch From Another Source"] = "switch_from_other",
+	["Room Off Delay (s)"] = "room_off_delay_s",
+}
+
+local function room_settings()
+	local t = { sleep_at_room_off = false, wake_on_room_select = false, sleep_after_airplay_s = 0,
+		proxy_id = proxy_id or 0, room_id = own_room or 0 }
+	for name, key in pairs(ROOM_SETTINGS) do t[key] = prop(name) end
+	room:on_settings(t)
+end
+
+-- Raises when it cannot send, so room.lua says "Could not ...". Snap One sample and library
+-- practice, verified on OS 3.4.3 by the Apple TV companion (its v1-design.md section 3).
+local function room_command(command)
+	if not own_room then error("the driver is in no room") end
+	local params = {}
+	if command == "SELECT_VIDEO_DEVICE" then
+		if not proxy_id then error("no proxy id") end
+		params.deviceid = proxy_id
+	end
+	C4:SendToDevice(own_room, command, params)
+end
+
+local function room_actions()
+	return {
+		select_room = function() room_command("SELECT_VIDEO_DEVICE") end,
+		room_off = function() room_command("ROOM_OFF") end,
+		fire_event = function(name) C4:FireEvent(name) end,
+		set_variable = function(name, value) C4:SetVariable(name, value) end,
+		last_action = function(text)
+			local ok, stamp = pcall(os.date, "%Y-%m-%d %H:%M:%S")
+			set_prop("Last Room Action", (ok and stamp .. " " or "") .. text)
+			log("info", "room: %s", text)
+		end,
+	}
+end
+
+-- milliseconds (C4:GetTime, OS 3.2.3+, as the Apple TV companion uses it)
+local function room_clock()
+	local ok, t = pcall(C4.GetTime, C4)
+	return math.floor(ok and tonumber(t) or os.time() * 1000)
+end
+local room_timers = {
+	after = function(ms, fn) return after(ms / 1000, fn) end,
+	cancel = function(h) if h then h() end end,
+}
+
+function OnDriverInit()
+	pcall(C4.AddVariable, C4, "POWER_STATE", "UNKNOWN", "STRING", true, false)
+	pcall(C4.AddVariable, C4, "AWAKE", "0", "BOOL", true, false)
 end
 
 function OnDriverLateInit()
@@ -155,6 +223,13 @@ function OnDriverLateInit()
 	env.send = function(data) C4:SendToNetwork(UDP, SG_PORT, data) end
 	presence = Presence.new(env)
 	env.presence = presence
+	local rok, rid = pcall(C4.RoomGetId, C4)
+	own_room = rok and tonumber(rid) or nil
+	room = Room.new({ actions = room_actions(), timers = room_timers, clock = room_clock,
+		log = { debug = function(...) log("debug", ...) end, info = function(...) log("info", ...) end,
+			warn = function(...) log("warn", ...) end } })
+	room_settings()
+	monitor = Monitor.new(env, presence, function(state, origin) room:on_power(state, origin) end)
 	power = Power.new(env)
 	auth.on_signed_in = function() power:read() end
 	auth:load()
@@ -163,13 +238,15 @@ function OnDriverLateInit()
 	keepalive()
 	connect_udp()
 	power:read()
+	monitor:start()
 end
 
 function OnPropertyChanged(name)
 	if name == "Debug Mode" then debug_on = prop(name) == "On"
 	elseif name == "Client ID" and auth then auth:set_client((prop(name):gsub("%s", "")))
 	elseif name == "Live ID" and power then power.name = nil power:read()
-	elseif name == "IP Address" and power then connect_udp() end
+	elseif name == "IP Address" and power then connect_udp()
+	elseif ROOM_SETTINGS[name] and room then room_settings() end
 end
 
 local ACTIONS = {
