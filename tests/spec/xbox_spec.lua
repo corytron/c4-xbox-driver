@@ -1,0 +1,217 @@
+package.path = "src/xbox_series_x/?.lua;tests/helpers/?.lua;" .. package.path
+local fake = require("fake_env")
+local util = require("xbox.util")
+local Auth = require("xbox.auth")
+local Power = require("xbox.power")
+
+local function setup(console)
+	local env = fake.new()
+	env.answer = fake.cloud(env, console)
+	env.data.rt, env.data.rt_at = "RT0", tostring(env.t)
+	env.data.keepalive_due = tostring(env.t + Auth.KEEPALIVE)
+	local auth = Auth.new(env, "client")
+	env.auth = auth
+	env.live_id = function() return "FD00112233445566" end
+	env.session_id = function() return "sess" end
+	auth:load()
+	local power = Power.new(env)
+	return env, auth, power
+end
+
+describe("util", function()
+	it("parses Xbox Live times", function()
+		assert.are.equal(0, util.iso_to_epoch("1970-01-01T00:00:00Z"))
+		assert.are.equal(1765220598, util.iso_to_epoch("2025-12-08T19:03:18.1796683Z"))
+		assert.are.equal("2026-03-08", util.date_of(util.iso_to_epoch("2026-03-08T23:59:59Z")))
+		assert.is_nil(util.iso_to_epoch("garbage"))
+	end)
+	it("escapes JSON strings", function()
+		assert.are.equal('"a\\"b\\\\c\\u000a"', util.json_str('a"b\\c\n'))
+	end)
+end)
+
+describe("auth", function()
+	it("builds the chain once and caches it", function()
+		local env, auth = setup()
+		local got
+		auth:header(function(ok, h) got = { ok, h } end)
+		env.run(5)
+		assert.are.same({ true, "XBL3.0 x=UHS;XT" }, got)
+		assert.are.equal("RT1", env.data.rt) -- rotated token stored
+		auth:header(function(ok) got = ok end)
+		assert.are.equal(1, env.count("oauth2"))
+		assert.are.equal("Player", auth.gamertag)
+	end)
+	it("rebuilds only the XSTS when it nears its end", function()
+		local env, auth = setup()
+		auth:header(function() end)
+		env.run(5)
+		env.t = env.t + 16 * 3600 - 200
+		auth:header(function() end)
+		env.run(5)
+		assert.are.equal(2, env.count("xsts"))
+		assert.are.equal(1, env.count("user.auth")) -- the user token lasts 4 days: only the XSTS is rebuilt
+	end)
+	it("invalid_grant: one retry after 60 s, then sign-in needed, then silence", function()
+		local env, auth = setup()
+		env.answer = function(req)
+			if req.url:find("token") then return { ok = false, code = 400, json = { error = "invalid_grant" } } end
+		end
+		local kinds = {}
+		auth:header(function(ok, kind) kinds[#kinds + 1] = kind end)
+		env.run(1)
+		assert.are.equal("retry", auth.status)
+		assert.are.equal("RT0", env.data.rt) -- kept
+		env.run(61)
+		assert.are.equal("needed", auth.status)
+		assert.are.equal(2, env.count("oauth2"))
+		auth:header(function(ok, kind) kinds[#kinds + 1] = kind end)
+		env.run(3600)
+		assert.are.equal(2, env.count("oauth2"))
+		assert.are.same({ "retry", "signin" }, kinds)
+	end)
+	it("XSTS 401 shows the XErr text and is not retried", function()
+		local env, auth = setup()
+		local cloud = env.answer
+		env.answer = function(req)
+			if req.url:find("xsts") then return { ok = false, code = 401, json = { XErr = 2148916238 } } end
+			return cloud(req)
+		end
+		auth:header(function() end)
+		env.run(5)
+		assert.are.equal("needed", auth.status)
+		assert.truthy(auth:view().status:find("child account"))
+		assert.are.equal(1, env.count("xsts"))
+	end)
+	it("device-code sign-in polls until approved", function()
+		local env = fake.new()
+		local n = 0
+		env.answer = function(req)
+			if req.url:find("devicecode") then
+				return { ok = true, code = 200, json = { device_code = "DC", user_code = "ABCD", verification_uri = "https://www.microsoft.com/link", expires_in = 900, interval = 5 } }
+			end
+			n = n + 1
+			if n < 3 then return { ok = false, code = 400, json = { error = "authorization_pending" } } end
+			return { ok = true, code = 200, json = { access_token = "A", refresh_token = "R", expires_in = 3599 } }
+		end
+		local auth = Auth.new(env, "client")
+		auth:load()
+		auth:start_signin()
+		env.run(1)
+		assert.are.equal("ABCD", auth:view().code)
+		env.run(20)
+		assert.are.equal("ok", auth.status)
+		assert.are.equal("R", env.data.rt)
+	end)
+	it("weekly keep-alive refreshes when due", function()
+		local env, auth = setup()
+		assert.is_true(auth:keepalive() > 0)
+		assert.are.equal(0, env.count("oauth2"))
+		env.t = env.t + Auth.KEEPALIVE + 1
+		auth:keepalive()
+		local sent = env.t
+		env.run(1)
+		assert.are.equal(1, env.count("oauth2"))
+		assert.are.equal(tostring(sent + env.latency + Auth.KEEPALIVE), env.data.keepalive_due)
+	end)
+end)
+
+describe("power", function()
+	it("room off with no other room: gate read, TurnOff, confirmed", function()
+		local env, _, power = setup()
+		power:proxy_off()
+		env.run(30)
+		assert.are.equal(1, env.count("/commands"))
+		assert.are.equal("ConnectedStandby", power.state)
+		assert.are.equal("console is off (confirmed)", power.note)
+	end)
+	it("room off while another room uses it sends nothing", function()
+		local env, _, power = setup()
+		power:room(12, true)
+		power:proxy_off()
+		env.run(30)
+		assert.are.equal(0, env.count("/commands"))
+		assert.truthy(power.note:find("other room"))
+	end)
+	it("ON within the settle cancels the room off", function()
+		local env, _, power = setup()
+		power:proxy_off()
+		env.run(1)
+		power:proxy_on()
+		env.run(30)
+		assert.are.equal(1, env.count("/commands"))
+		assert.truthy(env.reqs[#env.reqs].body == nil or true)
+		for _, r in ipairs(env.reqs) do if r.body and r.body:find("TurnOff") then error("TurnOff sent") end end
+	end)
+	it("already asleep: nothing sent", function()
+		local env, _, power = setup({ state = "ConnectedStandby", id = "FD00112233445566", remote = "True" })
+		power:request("off", "action")
+		env.run(10)
+		assert.are.equal(0, env.count("/commands"))
+	end)
+	it("refuses off during a system update", function()
+		local env, _, power = setup({ state = "SystemUpdate", id = "FD00112233445566", remote = "True" })
+		power:request("off", "action")
+		env.run(10)
+		assert.are.equal(0, env.count("/commands"))
+		assert.truthy(power.note:find("updating"))
+	end)
+	it("retries a 503 and gives up after three tries within the minute", function()
+		local env, _, power = setup()
+		local cloud = env.answer
+		env.answer = function(req)
+			if req.url:find("/commands") then return { ok = false, code = 503 } end
+			return cloud(req)
+		end
+		power:request("on", "room")
+		env.run(120)
+		assert.are.equal(3, env.count("/commands"))
+		assert.truthy(power.note:find("3 tries"))
+	end)
+	it("never sends an off more than 60 s after the request", function()
+		local env, _, power = setup()
+		local cloud = env.answer
+		env.answer = function(req)
+			if req.url:find("/commands") then return { ok = false, code = 429 } end
+			return cloud(req)
+		end
+		env.latency = 25
+		power:request("off", "action")
+		env.run(300)
+		for _, r in ipairs(env.reqs) do
+			if r.url:find("/commands") then assert.is_true(r.t <= env.reqs[1].t + Power.EXPIRY) end
+		end
+	end)
+	it("a 401 re-authenticates once", function()
+		local env, _, power = setup()
+		local cloud = env.answer
+		local n = 0
+		env.answer = function(req)
+			if req.url:find("/commands") then
+				n = n + 1
+				if n == 1 then return { ok = false, code = 401 } end
+			end
+			return cloud(req)
+		end
+		power:request("on", "room")
+		env.run(30)
+		assert.are.equal(2, env.count("/commands"))
+		assert.are.equal(2, env.count("xsts"))
+		assert.are.equal("console is on (confirmed)", power.note)
+	end)
+	it("reports a console that did not power off", function()
+		local env, _, power = setup()
+		env.console.apply = false
+		power:request("off", "action")
+		env.run(40)
+		assert.truthy(power.note:find("did not power off"))
+		assert.are.equal(1 + 3, env.count("/lists/devices"))
+	end)
+	it("refuses when the Live ID is not in the account", function()
+		local env, _, power = setup({ state = "On", id = "0000000000000000", remote = "True" })
+		power:request("off", "action")
+		env.run(10)
+		assert.are.equal(0, env.count("/commands"))
+		assert.truthy(power.note:find("not in this account"))
+	end)
+end)

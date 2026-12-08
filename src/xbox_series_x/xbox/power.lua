@@ -1,0 +1,307 @@
+-- Cloud power for the console (docs/power-design.md sections 3-5): WakeUp and TurnOff through
+-- xccs.xboxlive.com, the console list as the only source of truth for its state, and the room
+-- rules of section 4. Local wake (0xDD02) does not wake this Series X (test 2b), so power-on is
+-- the cloud WakeUp too.
+--
+-- One command at a time, one more queued (the latest request replaces the queued one; both are
+-- set-to-value, never toggles). A command:
+--   off: read the list first (the gate): already asleep -> nothing sent; SystemUpdate, Unknown,
+--        missing, Remote features off -> refused with the reason; On -> TurnOff.
+--   on:  WakeUp (always allowed, case 11).
+-- Failures: a transport error, 5xx or a failed read is retried up to TRIES in all, RETRY_GAPS
+-- apart; a 429 waits Retry-After (capped); a 401 invalidates the XSTS and retries once; anything
+-- else fails with its reason. A command not finished within EXPIRY seconds of its request is
+-- dropped: a stale off is never sent late (case 6). MIN_GAP seconds between two sends.
+-- After an accepted command: list reads at READS seconds; the state is shown only as read, and
+-- "landed" only when a read says so (section 3.4).
+--
+-- Rooms (case 12): the driver tells room(id, selected) from each room's CURRENT_SELECTED_DEVICE.
+-- A proxy OFF waits ROOM_SETTLE seconds (the room's variable moves after the OFF), then turns
+-- the console off only if no room has it selected. A proxy ON cancels a pending room off.
+-- The Power Off Console action skips the room count, never the gate.
+--
+-- env: now(), after(sec, fn) -> cancel(), http(req, cb) (as auth.lua), auth (auth.lua instance),
+--      live_id() (the stored Live ID or nil), session_id() (made once, stored), changed(),
+--      log(level, fmt, ...), user_agent (string)
+local util = require("xbox.util")
+
+local P = {}
+P.__index = P
+
+P.XCCS = "https://xccs.xboxlive.com"
+P.LIST = P.XCCS .. "/lists/devices?queryCurrentDevice=false&includeStorageDevices=false"
+P.COMMANDS = P.XCCS .. "/commands"
+P.ROOM_SETTLE = 3
+P.EXPIRY = 60
+P.TRIES = 3
+P.RETRY_GAPS = { 5, 15 }
+P.RETRY_AFTER_MAX = 30
+P.MIN_GAP = 2
+P.READS = { 5, 10, 20 }
+
+P.ERRORS = {
+	RemoteManagementDisabled = "Remote features are off on the console",
+	XboxNotPaired = "console not in this account",
+	CurrentConsoleNotFound = "console not in this account",
+	XboxDataNotFound = "console not in this account",
+}
+
+function P.new(env)
+	local self = setmetatable({ env = env }, P)
+	self.rooms = {}
+	self.state = "Unknown"   -- the console's powerState as last read, or Unknown
+	self.note = ""           -- Last Command text
+	self.cmd = nil           -- the command being worked
+	self.queued = nil        -- the next one
+	self.last_send = -1e9
+	self.seq = 0
+	return self
+end
+
+local function note(self, text)
+	self.note = text
+	self.env.log("info", "power: %s", text)
+	self.env.changed()
+end
+
+function P:room_count()
+	local n = 0
+	for _ in pairs(self.rooms) do n = n + 1 end
+	return n
+end
+
+local pump
+
+local function done(self, cmd, text)
+	if self.cmd ~= cmd then return end
+	self.cmd = nil
+	if text then note(self, text) end
+	pump(self)
+end
+
+-- Read the list and update the console fields. cb(ok, res) with res the http result.
+local function read_list(self, header, cb)
+	self.env.http({ method = "GET", url = P.LIST, headers = { Authorization = header,
+		["x-xbl-contract-version"] = "2", skillplatform = "RemoteManagement", Accept = "application/json" } }, function(r)
+		local j = type(r.json) == "table" and r.json or nil
+		if not (r.ok and j and type(j.result) == "table") then return cb(false, r) end
+		local id = self.env.live_id()
+		local found
+		for _, d in ipairs(j.result) do
+			if type(d) == "table" and id and tostring(d.id) == id then found = d end
+		end
+		self.ids = {}
+		for _, d in ipairs(j.result) do
+			if type(d) == "table" then self.ids[#self.ids + 1] = tostring(d.id) .. " (" .. tostring(d.name) .. ")" end
+		end
+		if found then
+			self.found = true
+			self.name = type(found.name) == "string" and found.name:gsub("^%s+", "") or nil
+			-- booleans arrive as the strings "True"/"False" (test 5)
+			self.remote = tostring(found.remoteManagementEnabled):lower() == "true"
+			self.state = type(found.powerState) == "string" and found.powerState or "Unknown"
+		else
+			self.found, self.state = false, "Unknown"
+		end
+		self.read_at = self.env.now()
+		self.env.changed()
+		cb(true, r)
+	end)
+end
+
+local start
+
+local function retry(self, cmd, why, wait)
+	cmd.tries = cmd.tries + 1
+	if cmd.tries >= P.TRIES then
+		return done(self, cmd, cmd.kind .. " failed: " .. why .. " (" .. P.TRIES .. " tries)")
+	end
+	local gap = wait or P.RETRY_GAPS[cmd.tries]
+	if self.env.now() + gap > cmd.at + P.EXPIRY then
+		return done(self, cmd, cmd.kind .. " dropped: " .. why .. ", no answer within " .. P.EXPIRY .. " s")
+	end
+	self.env.log("info", "power: %s: %s, retry in %d s", cmd.kind, why, gap)
+	cmd.wait = self.env.after(gap, function()
+		cmd.wait = nil
+		if self.cmd == cmd then start(self, cmd) end
+	end)
+end
+
+-- A failed xccs answer: retry, re-auth once, or fail. Returns nothing.
+local function failed(self, cmd, r, what)
+	if r.err or (r.code and r.code >= 500) then
+		return retry(self, cmd, what .. ": " .. (r.err and "cloud unreachable" or ("HTTP " .. r.code)))
+	end
+	if r.code == 429 then
+		local ra = tonumber(r.retry_after) or P.RETRY_GAPS[1]
+		return retry(self, cmd, what .. ": rate limited", math.max(1, math.min(ra, P.RETRY_AFTER_MAX)))
+	end
+	if r.code == 401 and not cmd.reauth then
+		cmd.reauth = true
+		self.env.auth:invalidate()
+		return start(self, cmd)
+	end
+	if r.code == 401 then
+		return done(self, cmd, cmd.kind .. " failed: sign-in needed (Xbox Live refused the token twice)")
+	end
+	done(self, cmd, cmd.kind .. " failed: " .. what .. " HTTP " .. tostring(r.code) .. " " .. util.snippet(r.body, 80))
+end
+
+local function watch(self, kind)
+	if self.watch and self.watch.cancel then self.watch.cancel() end
+	local w = { kind = kind, t0 = self.env.now(), n = 0 }
+	self.watch = w
+	local function step()
+		w.n = w.n + 1
+		local delay = P.READS[w.n] - (w.n > 1 and P.READS[w.n - 1] or 0)
+		w.cancel = self.env.after(delay, function()
+			w.cancel = nil
+			if self.watch ~= w then return end
+			self.env.auth:header(function(ok, header)
+				if self.watch ~= w then return end
+				local function next_or_end()
+					if w.n < #P.READS then return step() end
+					self.watch = nil
+					note(self, kind == "off" and "console did not power off (still " .. self.state .. " after " .. P.READS[#P.READS] .. " s)"
+						or "console did not wake (still " .. self.state .. " after " .. P.READS[#P.READS] .. " s)")
+				end
+				if not ok then return next_or_end() end
+				read_list(self, header, function(rok)
+					if self.watch ~= w then return end
+					if rok then
+						local landed = (kind == "off" and (self.state == "Off" or self.state == "ConnectedStandby"))
+							or (kind == "on" and self.state == "On")
+						if landed then
+							self.watch = nil
+							return note(self, kind == "off" and "console is off (confirmed)" or "console is on (confirmed)")
+						end
+					end
+					next_or_end()
+				end)
+			end)
+		end)
+	end
+	step()
+end
+
+local function send(self, cmd, header)
+	local id = self.env.live_id()
+	local name = cmd.kind == "off" and "TurnOff" or "WakeUp"
+	local body = '{"destination":"Xbox","type":"Power","command":"' .. name .. '","sessionId":'
+		.. util.json_str(self.env.session_id()) .. ',"sourceId":"com.microsoft.smartglass","parameters":[{}],"linkedXboxId":'
+		.. util.json_str(id) .. '}'
+	self.last_send = self.env.now()
+	cmd.sent = (cmd.sent or 0) + 1
+	self.env.http({ method = "POST", url = P.COMMANDS, body = body, headers = { Authorization = header,
+		["x-xbl-contract-version"] = "4", skillplatform = "RemoteManagement",
+		["Content-Type"] = "application/json", Accept = "application/json" } }, function(r)
+		if self.cmd ~= cmd then return end
+		local j = type(r.json) == "table" and r.json or {}
+		local ec = type(j.status) == "table" and j.status.errorCode or nil
+		if r.ok and (ec == nil or ec == "OK") then
+			self.cmd = nil
+			note(self, name .. " accepted, checking the console")
+			watch(self, cmd.kind)
+			return pump(self)
+		end
+		if r.ok then
+			return done(self, cmd, cmd.kind .. " refused: " .. (P.ERRORS[ec] or tostring(ec)))
+		end
+		failed(self, cmd, r, name)
+	end)
+end
+
+start = function(self, cmd)
+	if self.env.now() > cmd.at + P.EXPIRY then
+		return done(self, cmd, cmd.kind .. " dropped: older than " .. P.EXPIRY .. " s")
+	end
+	local wait = self.last_send + P.MIN_GAP - self.env.now()
+	if wait > 0 then
+		cmd.wait = self.env.after(wait, function()
+			cmd.wait = nil
+			if self.cmd == cmd then start(self, cmd) end
+		end)
+		return
+	end
+	if not self.env.live_id() then return done(self, cmd, cmd.kind .. " failed: Live ID is empty") end
+	self.env.auth:header(function(ok, header, text)
+		if self.cmd ~= cmd then return end
+		if not ok then
+			if header == "net" then return retry(self, cmd, text) end
+			return done(self, cmd, cmd.kind .. " failed: " .. tostring(text))
+		end
+		if cmd.kind == "off" and not cmd.gated then
+			return read_list(self, header, function(rok, r)
+				if self.cmd ~= cmd then return end
+				if not rok then return failed(self, cmd, r, "list") end
+				if not self.found then return done(self, cmd, "off refused: console not in this account (Live ID not in the list)") end
+				if not self.remote then return done(self, cmd, "off refused: Remote features are off on the console") end
+				if self.state == "Off" or self.state == "ConnectedStandby" then return done(self, cmd, "off: console already asleep, nothing sent") end
+				if self.state == "SystemUpdate" then return done(self, cmd, "off refused: the console is updating") end
+				if self.state ~= "On" then return done(self, cmd, "off refused: console state " .. self.state) end
+				cmd.gated = true
+				start(self, cmd)
+			end)
+		end
+		send(self, cmd, header)
+	end)
+end
+
+pump = function(self)
+	if self.cmd or not self.queued then return end
+	local cmd = self.queued
+	self.queued = nil
+	self.cmd = cmd
+	start(self, cmd)
+end
+
+-- Ask for a command ("on" or "off"). origin: "room" (proxy) or "action".
+function P:request(kind, origin)
+	self.seq = self.seq + 1
+	local cmd = { kind = kind, origin = origin, at = self.env.now(), tries = 0, id = self.seq }
+	if self.queued then self.env.log("info", "power: %s replaces the queued %s", kind, self.queued.kind) end
+	self.queued = cmd
+	-- An on cancels an off that has not been sent yet (still at its gate or waiting to retry).
+	if kind == "on" and self.cmd and self.cmd.kind == "off" and not (self.cmd.sent and self.cmd.sent > 0) then
+		local old = self.cmd
+		if old.wait then old.wait() old.wait = nil end
+		self.cmd = nil
+		note(self, "off cancelled: on requested")
+	end
+	pump(self)
+end
+
+-- The proxy's ON / OFF.
+function P:proxy_on()
+	if self.settle then self.settle() self.settle = nil end
+	self:request("on", "room")
+end
+
+function P:proxy_off()
+	if self.settle then self.settle() end
+	self.settle = self.env.after(P.ROOM_SETTLE, function()
+		self.settle = nil
+		local n = self:room_count()
+		if n > 0 then
+			return note(self, "room off: console left on, " .. n .. " other room(s) still use it")
+		end
+		self:request("off", "room")
+	end)
+end
+
+-- A room's CURRENT_SELECTED_DEVICE says it does (true) or does not (false) have the console.
+function P:room(id, selected)
+	self.rooms[id] = selected and true or nil
+end
+
+-- One list read (start-up, sign-in, the Read Console State action). Skipped while a command works.
+function P:read()
+	if self.cmd or self.queued then return end
+	if not self.env.live_id() then return end
+	self.env.auth:header(function(ok, header)
+		if not ok then return end
+		read_list(self, header, function() end)
+	end)
+end
+
+return P

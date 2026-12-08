@@ -5,7 +5,7 @@
 	<name>Series X Media Source (community)</name>
 	<model>Xbox Series X (simple source)</model>
 	<created>12/04/2026 12:00 PM</created>
-	<modified>12/04/2026 12:00 PM</modified>
+	<modified>12/08/2026 12:00 PM</modified>
 	<version>1</version>
 	<small image_source="c4z">images/devices_sm/xbox_series_x_16.png</small>
 	<large image_source="c4z">images/devices_lg/xbox_series_x_32.png</large>
@@ -101,6 +101,97 @@
 				<readonly>true</readonly>
 				<default></default>
 			</property>
+			<property>
+				<name>Client ID</name>
+				<type>STRING</type>
+				<readonly>false</readonly>
+				<default></default>
+			</property>
+			<property>
+				<name>Live ID</name>
+				<type>STRING</type>
+				<readonly>false</readonly>
+				<default></default>
+			</property>
+			<property>
+				<name>Console Name</name>
+				<type>STRING</type>
+				<readonly>true</readonly>
+				<default></default>
+			</property>
+			<property>
+				<name>Power State</name>
+				<type>STRING</type>
+				<readonly>true</readonly>
+				<default></default>
+			</property>
+			<property>
+				<name>Last Command</name>
+				<type>STRING</type>
+				<readonly>true</readonly>
+				<default></default>
+			</property>
+			<property>
+				<name>Consoles In Account</name>
+				<type>STRING</type>
+				<readonly>true</readonly>
+				<default></default>
+			</property>
+			<property>
+				<name>Sign-in Status</name>
+				<type>STRING</type>
+				<readonly>true</readonly>
+				<default></default>
+			</property>
+			<property>
+				<name>Sign-in Code</name>
+				<type>STRING</type>
+				<readonly>true</readonly>
+				<default></default>
+			</property>
+			<property>
+				<name>Sign-in URL</name>
+				<type>STRING</type>
+				<readonly>true</readonly>
+				<default></default>
+			</property>
+			<property>
+				<name>Sign-in Expires</name>
+				<type>STRING</type>
+				<readonly>true</readonly>
+				<default></default>
+			</property>
+			<property>
+				<name>Debug Mode</name>
+				<type>LIST</type>
+				<items>
+					<item>Off</item>
+					<item>On</item>
+				</items>
+				<default>Off</default>
+			</property>
 		</properties>
+		<actions>
+			<action>
+				<name>Start Xbox Live Sign-in</name>
+				<command>StartSignIn</command>
+			</action>
+			<action>
+				<name>Sign Out</name>
+				<command>SignOut</command>
+			</action>
+			<action>
+				<name>Power On Console</name>
+				<command>PowerOn</command>
+			</action>
+			<action>
+				<name>Power Off Console</name>
+				<command>PowerOff</command>
+			</action>
+			<action>
+				<name>Read Console State</name>
+				<command>ReadState</command>
+			</action>
+		</actions>
 	</config>
 </devicedata>
