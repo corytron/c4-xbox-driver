@@ -150,7 +150,10 @@ end
 -- START_x is a held key's press and STOP_x its release: the Xbox gets one press for the pair.
 local KEYS = {
 	UP = "DPadUp", DOWN = "DPadDown", LEFT = "DPadLeft", RIGHT = "DPadRight",
-	ENTER = "PadA", CANCEL = "PadB", BACK = "PadB", GUIDE = "Nexu", MENU = "Menu", INFO = "View",
+	-- MENU and INFO swapped from the library's names: on this console the iPhone's Menu sent as
+	-- "Menu" (bit 4) acted as View (two squares) and Info as "View" (bit 8) acted as Menu (three
+	-- lines) (owner, 2026-12-09, build 56). Menu now opens the three-line menu.
+	ENTER = "PadA", CANCEL = "PadB", BACK = "PadB", GUIDE = "Nexu", MENU = "View", INFO = "Menu",
 	PAGE_UP = "LeftShoulder", PAGE_DOWN = "RightShoulder",
 }
 
