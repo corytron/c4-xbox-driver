@@ -317,3 +317,7 @@ These were the driver's own Lua (`tools/sg_lua_remote.lua`: presence's discovery
 - all four channels plus 1 s (twice): Right and Left both moved.
 
 The console sends nothing between the channel responses and our first key (Python trace), so there is no message to wait for. `remote.lua` therefore waits for all four channels plus `SETTLE` = 1 s. Later keys in the same session go out at once. xbox-smartglass-core-python has no such wait either; its remote tools are driven by a person typing, so the first key always came seconds later. The fake console models this with `--input-warmup`, and xboxremote counts it as `too_soon`.
+
+### 13e. Overnight: the asleep console never answers discovery (2026-12-08 21:16 to 2026-12-09 09:56) [verified]
+
+`tools/probe.py --every 5` against the console from 21:16 (it went to sleep) until the log ended at 09:56: no discovery answer in about 8,000 probes, so any overnight update wakes in Sleep mode are silent on UDP 5050. Over the same night `watch_signals.py` saw no SSDP from the console, only TCP 2869/10247 flapping between open and filtered all night (not a wake sign). Room follow, which reads awake from discovery, would not have turned the room on at night. It is on again from build 54.
