@@ -7,7 +7,9 @@
 -- set-to-value, never toggles). A command:
 --   off: read the list first (the gate): already asleep -> nothing sent; SystemUpdate, Unknown,
 --        missing, Remote features off -> refused with the reason; On -> TurnOff.
---   on:  WakeUp (always allowed, case 11).
+--   on:  a local check first when the console was last seen awake: it answers -> nothing sent
+--        (case 11; a room's select sends ON once per connection, video and audio, #25); else
+--        WakeUp. An on while another on works or is being checked is the same request.
 -- Failures: a transport error, 5xx or a failed read is retried up to TRIES in all, RETRY_GAPS
 -- apart; a 429 waits Retry-After (capped); a 401 invalidates the XSTS and retries once; anything
 -- else fails with its reason. A command not finished within EXPIRY seconds of its request is
@@ -267,6 +269,15 @@ start = function(self, cmd)
 		cmd.deferred = true
 		return
 	end
+	-- An on for a console last seen awake: ask it first. Awake: nothing to send (#25).
+	if cmd.kind == "on" and not cmd.checked and self.env.presence and self.env.presence.state == "awake" then
+		return check_local(self, function(st)
+			if self.cmd ~= cmd then return end
+			if st == "awake" then return done(self, cmd, "on: console already awake (answered on the LAN), nothing sent") end
+			cmd.checked = true
+			start(self, cmd)
+		end)
+	end
 	-- The off gate, first part: ask the console. Asleep (or unreachable): nothing to send.
 	if cmd.kind == "off" and not cmd.awake then
 		return check_local(self, function(st)
@@ -311,6 +322,11 @@ end
 
 -- Ask for a command ("on" or "off"). origin: "room" (proxy) or "action".
 function P:request(kind, origin)
+	if kind == "on" and ((self.cmd and self.cmd.kind == "on") or (self.watch and self.watch.kind == "on"))
+		and not (self.queued and self.queued.kind == "off") then
+		self.env.log("debug", "power: on already in progress")
+		return
+	end
 	self.seq = self.seq + 1
 	local cmd = { kind = kind, origin = origin, at = self.env.now(), tries = 0, id = self.seq }
 	if self.queued then self.env.log("info", "power: %s replaces the queued %s", kind, self.queued.kind) end

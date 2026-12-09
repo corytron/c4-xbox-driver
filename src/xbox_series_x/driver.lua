@@ -314,8 +314,7 @@ local function room_actions()
 		set_variable = function(name, value) C4:SetVariable(name, value) end,
 		last_action = function(text)
 			local ok, stamp = pcall(os.date, "%Y-%m-%d %H:%M:%S")
-			set_prop("Last Room Action", (ok and stamp .. " " or "") .. text)
-			log("info", "room: %s", text)
+			set_prop("Last Room Action", (ok and stamp .. " " or "") .. text) -- room.lua logs the line itself
 		end,
 	}
 end
