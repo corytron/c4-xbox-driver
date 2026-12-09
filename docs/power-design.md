@@ -330,4 +330,5 @@ Owner watching, through the house controller (the Xbox's room, iPhone Control4 a
 - Top row per the owner: Menu = Xbox button (Nexus), Cancel = B, Info = three lines, Eject = two squares. On this console the library's GamePadButton `Menu` (4) acts as the two squares and `View` (8) as the three lines.
 - Colour row: red B, green A, yellow Y, blue X (PROGRAM_A..D).
 - Transport buttons: `MediaCommand` (0xf01, need_ack) on the SystemMedia channel, to the title in the console's `MediaState` or else the focused title from `ConsoleStatus`. With Plex playing, the console sent no MediaState unprompted on one connect and one after a command on another, so the focused title is the working source. Pause, Play, Stop, skip, scan all acted on Plex (13:00-13:12).
+- Skip forward/back (NextTrack/PreviousTrack) were not pressed in the logged window; the owner waived that check (same path as the verified Play/Pause/Stop/scan/record).
 - Open: the proxy's POWER_STATE variable stays 0 while the console is awake (nothing visible depends on it).
