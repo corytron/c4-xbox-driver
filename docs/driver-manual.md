@@ -26,7 +26,7 @@ Shows an Xbox Series X as a media source in your Control4 room, reads from the c
 
 1. Add the driver to the room the Xbox feeds (Items > Search: Series X Media Source). Connect its **HDMI Out** and **HDMI Audio Out** connections to the receiver or display input the Xbox is plugged into, and bind its Xbox Series X media connection as the room's media source.
 2. Type the console's address into **IP Address**.
-3. Type the console's **Live ID** (16 characters) into **Live ID**. You can read it on the console under Settings > General > Network settings > Advanced settings, or run `tools/discover.py` from the driver's repository on a computer on the same network while the console is awake.
+3. Type the console's **Live ID** (16 characters) into **Live ID**. On the console it is **Settings > System > Console info**, the line **XBOX network device ID** (16 characters, starting with F). Not the Console ID or the Global device ID on the same screen.
 4. Within a few seconds **Power State** shows On (console awake) or Asleep. If it stays Unknown, check the address and the Live ID: Unknown also means another console answered at that address.
 5. Choose File > Refresh Navigators so that Navigators show the console and its remote.
 6. Optional: set up Xbox Live sign-in for power control (below).
