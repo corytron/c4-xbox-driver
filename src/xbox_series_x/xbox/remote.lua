@@ -127,10 +127,16 @@ local function attempt(self)
 		self:close(nil, false)
 		return fail(self, "no discovery reply from the console yet")
 	end
-	local ok, ctx = pcall(self.sg.crypto_new, pub)
-	if not ok then
+	-- crypto_new and connect_request return nil, err on failure (and may raise): both count
+	local ok, ctx, cerr = pcall(self.sg.crypto_new, pub)
+	if not ok or not ctx then
 		self:close(nil, false)
-		return fail(self, "key exchange failed (" .. tostring(ctx) .. ")")
+		return fail(self, "key exchange failed (" .. tostring(ok and cerr or ctx) .. ")")
+	end
+	local rok, dgrams, rerr = pcall(self.sg.connect_request, ctx, self.env.random(16), 0, self.env.random(16))
+	if not rok or type(dgrams) ~= "table" then
+		self:close(nil, false)
+		return fail(self, "could not build the connect request (" .. tostring(rok and rerr or dgrams) .. ")")
 	end
 	self.gen = self.gen + 1
 	cancel_all(self)
@@ -138,21 +144,21 @@ local function attempt(self)
 	self.participant, self.tx_seq, self.rx_contig, self.rx_seen, self.pending = nil, 0, 0, {}, {}
 	self.channels, self.requests = {}, {}
 	self.last_rx = self.env.now()
-	for _, d in ipairs(self.sg.connect_request(ctx, self.env.random(16), 0, self.env.random(16))) do
-		self.env.send(d)
-	end
-	log(self, "debug", "connect attempt %d", self.attempt)
-	status(self, "Connecting")
+	-- The timer first, so a failing send can never leave a connect without its timeout.
 	timer(self, "connect", R.CONNECT_WAIT, function()
 		-- No answer. Never resend the same request: a second attempt is a new connect with new keys.
 		self.state, self.ctx = "closed", nil
 		if self.attempt < R.ATTEMPTS and self.env.awake() then
 			log(self, "info", "no answer to connect attempt %d; one more in %d s", self.attempt, R.RETRY_GAP)
+			self.state = "retrying" -- keys pressed now wait for this attempt; they do not start another
 			timer(self, "retry", R.RETRY_GAP, function() attempt(self) end)
 		else
 			fail(self, "the console did not answer")
 		end
 	end)
+	log(self, "debug", "connect attempt %d", self.attempt)
+	status(self, "Connecting")
+	for _, d in ipairs(dgrams) do self.env.send(d) end
 end
 
 function R:open()

@@ -124,7 +124,9 @@ function ReceivedFromNetwork(idBinding, nPort, strData)
 	if idBinding ~= UDP or type(strData) ~= "string" or #strData < 2 then return end
 	local b1, b2 = strData:byte(1, 2)
 	if b1 == 0xDD and b2 == 0x01 then
-		last_discovery = strData
+		-- Only a reply naming our console supplies the session key (an unauthenticated datagram:
+		-- a LAN spoofer must not swap the key in), as presence.lua only counts such replies.
+		if Presence.is_answer(strData, live_id()) then last_discovery = strData end
 		if presence then presence:received(strData) end
 	elseif remote and ((b1 == 0xCC and b2 == 0x01) or (b1 == 0xD0 and b2 == 0x0D)) then
 		local ok, err = pcall(remote.received, remote, strData)
@@ -277,8 +279,10 @@ function OnDriverLateInit()
 		status = function(text) C4:UpdateProperty("Remote Status", text) end })
 	remote_settings()
 	monitor = Monitor.new(env, presence, function(state, origin)
-		room:on_power(state, origin)
-		remote:on_power(state)
+		local ok, err = pcall(room.on_power, room, state, origin)
+		if not ok then log("error", "room: %s", tostring(err)) end
+		ok, err = pcall(remote.on_power, remote, state)
+		if not ok then log("error", "remote: %s", tostring(err)) end
 	end)
 	-- Only a room's own commands: the Power On/Off actions act like a person at the console (an
 	-- action wake turns the room on to the Xbox; an action sleep turns a room on the Xbox off).
@@ -331,7 +335,7 @@ function ReceivedFromProxy(idBinding, strCommand, tParams)
 		power:proxy_off()
 	else
 		local key = KEYS[strCommand] or KEYS[(strCommand:match("^START_(.+)$") or "")]
-		if key and remote_on then
+		if key and remote_on and remote then
 			local ok, err = pcall(remote.press, remote, key)
 			if not ok then log("error", "remote: %s", tostring(err)) end
 		elseif not strCommand:match("^STOP_") then

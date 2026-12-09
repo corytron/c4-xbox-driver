@@ -209,6 +209,31 @@ describe("remote session", function()
 		assert.is_false(r:press("DPadRight"))
 	end)
 
+	it("reports a failed key exchange and stays usable (crypto_new returns nil, err)", function()
+		local env, r, c = setup()
+		r.sg.crypto_new = function() return nil, "bad key" end
+		r:press("DPadRight")
+		env.run(30)
+		assert.equals("closed", r.state)
+		assert.truthy(c.statuses[#c.statuses]:find("key exchange failed (bad key)", 1, true))
+		r.sg.crypto_new = function(pub) return { pub = pub } end
+		r:press("DPadLeft")
+		env.run(1)
+		assert.equals("ready", r.state)
+	end)
+
+	it("a key pressed during the retry gap waits for the scheduled attempt", function()
+		local env, r, c = setup({ silent = true })
+		r:press("DPadRight")
+		env.run(Remote.CONNECT_WAIT + 0.5)
+		assert.equals("retrying", r.state)
+		r:press("DPadLeft")
+		env.run(60)
+		local reqs = 0
+		for _, d in ipairs(c.sent) do if d.connect_request then reqs = reqs + 1 end end
+		assert.equals(2, reqs)
+	end)
+
 	it("reconnects on the next key after an idle close", function()
 		local env, r, c = setup()
 		Remote.IDLE = 10
