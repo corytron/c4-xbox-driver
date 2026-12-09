@@ -14,6 +14,8 @@ listed; what a prerelease brought is in the release that follows it.
 
 ## Unreleased
 
+## 1.0 "Pip-Boy", build 79 (2026-12-09)
+
 ### Added
 - An Xbox Series X as a media source in its Control4 room: one device,
   **Series X Media Source (community)**, with an HDMI output for picture and
