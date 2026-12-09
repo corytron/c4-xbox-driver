@@ -47,6 +47,22 @@ async def _await_long(self, ident, timeout=None, *a, **k):
 _proto.SmartglassProtocol.send_message = _send_once
 _proto.SmartglassProtocol._await_ack = _await_long
 
+if os.environ.get("SG_CSHARP"):
+	# LocalJoin as xbox-smartglass-csharp LocalJoinMessage.cs: version 44, 1280x720, "SmartGlass"
+	from xbox.sg import constants as _c
+	_c.WindowsClientInfo.ClientVersion = 44
+	_c.WindowsClientInfo.NativeWidth, _c.WindowsClientInfo.NativeHeight = 1280, 720
+	_c.WindowsClientInfo.DisplayName = "SmartGlass"
+
+if os.environ.get("SG_CHANNELS"):
+	# Open only the named service channels (e.g. SG_CHANNELS=SystemInput); the library opens all five,
+	# including SystemBroadcast (game streaming).
+	from xbox.sg.enum import ServiceChannel as _SC
+	_keep = os.environ["SG_CHANNELS"].split(",")
+	for _ch in list(_proto.CHANNEL_MAP):
+		if _ch.name not in _keep:
+			del _proto.CHANNEL_MAP[_ch]
+
 if os.environ.get("SG_TRACE"):
 	# Packet trace: every message both ways with ms since start, seq, type, need_ack, and Ack contents.
 	from xbox.sg import protocol as _p, packer as _pk
@@ -133,7 +149,7 @@ async def connect():
 
 async def main():
 	ap = argparse.ArgumentParser()
-	ap.add_argument("mode", choices=["status", "press", "media", "latency", "ackpress", "hold"])
+	ap.add_argument("mode", choices=["status", "press", "media", "latency", "ackpress", "hold", "press2"])
 	ap.add_argument("what", nargs="?")
 	ap.add_argument("--times", type=int, default=1)
 	ap.add_argument("--gap", type=float, default=0.4)
@@ -205,6 +221,19 @@ async def main():
 				dt = time.monotonic() - t
 				print(f"{time.strftime('%T')} {name}: " + (f"focus changed after {dt:.2f} s: {focus()}" if focus() != before else f"no change in {dt:.0f} s"))
 				await asyncio.sleep(2)
+		elif a.mode == "press2":
+			# As xbox-smartglass-csharp: timestamp 0, no need_ack, explicit cleared state; session held
+			# open afterwards (heartbeats running) so a late or live application can be told apart.
+			from xbox.sg import factory
+			from xbox.sg.manager import InputManager
+			im = next(m for m in c.managers.values() if isinstance(m, InputManager))
+			for name in (a.what or "DPadRight").split(","):
+				for b in (GamePadButton[name], GamePadButton.Clear):
+					await im._send_message(factory.gamepad(0, b, 0, 0, 0, 0, 0, 0))
+					await asyncio.sleep(0.1)
+				print(f"{time.strftime('%T')} {name} sent (ts 0, no ack)", flush=True)
+				await asyncio.sleep(1.5)
+			await asyncio.sleep(a.wait)
 		elif a.mode == "hold":
 			await asyncio.sleep(a.wait)  # session held open, no input: for traces of heartbeats and status
 		elif a.mode == "media":
@@ -222,6 +251,7 @@ async def main():
 			from xbox.sg.enum import DisconnectReason
 			await c.protocol.disconnect(DisconnectReason.AppClose)  # as core-node (reason 4)
 			print("sent Disconnect (AppClose)")
+			await asyncio.sleep(2)  # let it go out and be seen before the socket closes
 		except Exception as e:  # noqa: BLE001
 			print("disconnect message failed:", e)
 		await c.disconnect()
