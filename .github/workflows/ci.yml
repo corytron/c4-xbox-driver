@@ -273,7 +273,9 @@ jobs:
   # and the rocks the Lua job pins, luasocket and lua-openssl 0.8.5.
   fake:
     name: Fake console (SmartGlass reference library)
-    runs-on: ubuntu-latest
+    # The reference library needs Python 3.9, which setup-python has no build of for Ubuntu 26.04
+    # (ubuntu-latest since late 2026): this job stays on 24.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Check out the repository
