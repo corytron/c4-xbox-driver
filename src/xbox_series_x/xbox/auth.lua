@@ -294,6 +294,7 @@ function A:start_signin()
 end
 
 function A:schedule_poll()
+	self.env.log("debug", "sign-in: next poll in %d s", self.device.interval)
 	self.poll_cancel = self.env.after(self.device.interval, function()
 		self.poll_cancel = nil
 		self:poll()
@@ -317,6 +318,9 @@ function A:poll()
 		headers = { ["Content-Type"] = "application/x-www-form-urlencoded" } }, function(r)
 		if self.device ~= d then return end
 		local j = type(r.json) == "table" and r.json or {}
+		-- One line per poll (Debug Mode): a sign-in that hangs must say why; no token in it.
+		self.env.log("debug", "sign-in poll: HTTP %s%s%s", tostring(r.code),
+			j.error and (" " .. tostring(j.error)) or "", r.err and (" (" .. tostring(r.err) .. ")") or "")
 		if r.ok and j.access_token and j.refresh_token then
 			local now = self.env.now()
 			self.rt, self.rt_at, self.keepalive_due = j.refresh_token, now, now + A.KEEPALIVE
