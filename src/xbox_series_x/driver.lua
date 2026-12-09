@@ -257,6 +257,14 @@ function OnDriverLateInit()
 	math.randomseed(os.time())
 	local ok, p = pcall(C4.GetProxyDevices, C4)
 	proxy_id = ok and tonumber(p) or nil
+	-- Navigator buttons (proxy protocol 31.5): the proxy reads <transports> from the capabilities
+	-- only when Director starts, so a driver update left the iPhone remote with an empty button
+	-- grid (build 52). Sending the lists sets the proxy variables the Navigators read, at once.
+	for cmd, list in pairs({ UPDATE_TRANSPORTS_SUPPORTED = "DPAD,PG_UP,PG_DOWN",
+			UPDATE_TRANSPORTS_BUTTONS = "GUIDE,MENU,INFO,CANCEL" }) do
+		local sok, serr = pcall(C4.SendToProxy, C4, PROXY, cmd, { replace = list })
+		if not sok then log("warn", "transports: %s failed: %s", cmd, tostring(serr)) end
+	end
 	local env = { now = os.time, after = after, http = http.request, store = store, log = log, changed = show }
 	auth = Auth.new(env, prop("Client ID"):gsub("%s", ""))
 	auth:set_client(auth.client_id)
