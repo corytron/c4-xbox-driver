@@ -26,6 +26,16 @@ from xbox.sg.enum import ConnectionState, GamePadButton, MediaControlCommand
 ADDRESS = "10.0.2.160"
 
 
+PAIRED = False
+
+
+def tokens():
+	"""userhash and XSTS token (RP http://xboxlive.com) from tools/signin.py's local file; never printed."""
+	import json
+	d = json.load(open(os.path.join(os.path.dirname(__file__), "..", "local", "xbox-tokens.json")))
+	return d["xsts"]["DisplayClaims"]["xui"][0]["uhs"], d["xsts"]["Token"]
+
+
 async def connect():
 	t0 = time.monotonic()
 	found = await Console.discover(addr=ADDRESS, tries=3, timeout=2)
@@ -38,8 +48,13 @@ async def connect():
 	c.add_manager(InputManager)   # before connect, as the library's rest/consolewrap.py
 	c.add_manager(MediaManager)
 	t1 = time.monotonic()
-	state = await c.connect()  # anonymous: no userhash, no XSTS
-	print(f"connect -> {state} in {time.monotonic() - t1:.2f} s")
+	if PAIRED:
+		uhs, xsts = tokens()
+		state = await c.connect(uhs, xsts)  # the token goes in the ConnectRequest only; all else is LAN
+	else:
+		state = await c.connect()  # anonymous: no userhash, no XSTS
+	print(f"connect ({'paired' if PAIRED else 'anonymous'}) -> {state} in {time.monotonic() - t1:.2f} s; "
+		f"pairing state {c.pairing_state}")
 	if state != ConnectionState.Connected:
 		raise SystemExit("not connected")
 	await asyncio.sleep(1)  # the console sends its status after connecting
@@ -53,12 +68,15 @@ async def connect():
 
 async def main():
 	ap = argparse.ArgumentParser()
-	ap.add_argument("mode", choices=["status", "press", "media", "latency"])
+	ap.add_argument("mode", choices=["status", "press", "media", "latency", "ackpress"])
 	ap.add_argument("what", nargs="?")
 	ap.add_argument("--times", type=int, default=1)
 	ap.add_argument("--gap", type=float, default=0.4)
 	ap.add_argument("--wait", type=float, default=180)
+	ap.add_argument("--paired", action="store_true", help="present the Xbox Live user token at connect")
 	a = ap.parse_args()
+	global PAIRED
+	PAIRED = a.paired
 	c = await connect()
 	try:
 		if a.mode == "press":
@@ -78,6 +96,23 @@ async def main():
 				await pad(GamePadButton.Clear)
 				print(f"press {i + 1} {a.what} sent in {(time.monotonic() - t) * 1000:.0f} ms")
 				await asyncio.sleep(a.gap)
+		elif a.mode == "ackpress":
+			# Gamepad with need_ack: the console's Ack names each sequence number processed or rejected,
+			# so it says whether it decrypted and accepted the press, without anyone watching.
+			from xbox.sg import factory
+			from xbox.sg.manager import InputManager
+			im = next(m for m in c.managers.values() if isinstance(m, InputManager))
+			print("pairing state:", c.pairing_state)
+			for name in (a.what or "PadRight").split(","):
+				for b in (GamePadButton[name], GamePadButton.Clear):
+					t = time.monotonic()
+					try:
+						r = await im._send_message(factory.gamepad(int(time.time() * 1000), b, 0, 0, 0, 0, 0, 0, need_ack=True))
+					except Exception as e:  # noqa: BLE001
+						r = f"error {e!r}"
+					print(f"{time.strftime('%T')} {b.name} need_ack -> {r} in {(time.monotonic() - t) * 1000:.0f} ms")
+					await asyncio.sleep(0.1)
+				await asyncio.sleep(1)
 		elif a.mode == "latency":
 			# Press a button that changes the focused title (Nexus opens the Guide, B closes it) and
 			# time the ConsoleStatus the console sends back, with the session held open.
