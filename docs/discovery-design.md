@@ -147,6 +147,17 @@ Added to [`edge-cases-xbox.md`](edge-cases-xbox.md) as A11 to A17 and to
 4. **P4, regression:** a hand sleep turns the room off (about 1 s later than
    before), a hand wake turns it on, the remote still works.
 
+**Results, house, 2026-12-09 (dev builds 77 and 79):** all four pass.
+P1/P2: with Live ID and IP Address cleared and the console asleep, Console
+Search said no console answered; woken, the console answered the next SSDP
+round and both were filled (equal to the typed values) 1 s later; the
+controller's multicast query and unicast checks work on OS 3.4. P3: IP
+Address set to an unused address with the console awake: written back 11 s
+later, no sleep reported, Power State stayed On. P4: room on to the Xbox; a
+hand sleep turned the room off 2 s after it was seen; a hand wake turned it
+on in the same second. The LIVE_ID variable reads back through
+`GetDeviceVariables` (keyed by id, `name` per entry).
+
 A real DHCP move is not forced on the house; P3 is the same path (the stored
 address silent while the console answers elsewhere).
 
