@@ -229,7 +229,7 @@ Defaults the coordinator set (the owner may override): the first sign-in probe r
 ## 9. Build 4 (2026-12-08): cloud power written, not yet installed
 
 - **Code:** `src/xbox_series_x/xbox/auth.lua` (device-code sign-in, token chain, rotation, invalid_grant once-then-needed, weekly keep-alive), `xbox/power.lua` (WakeUp/TurnOff through xccs, gate read, retries, 60 s expiry, read-back at 5/10/20 s, room count), `xbox/http.lua` (C4:url with the driver's own User-Agent), `driver.lua` (wiring, properties, actions). Power-on is the cloud WakeUp: local wake failed (test 2b). Specs: `tests/spec` (23, busted).
-- **Sim:** `~/projects/gpu-toolkit` `xboxsim` mirrors `auth.lua` and `power.lua` in C and replays the real Lua for parity (results there: `results/xboxsim.md`). It found four bugs, fixed in `5e6cbdb` with a spec each: the expiry checked again at the POST; an ON cancels a TurnOff waiting to retry; a WakeUp waits until an accepted TurnOff has landed; a Room Off counts the rooms again at the POST. 10⁷ trials now break no invariant. **Every change to these modules updates xboxsim in the same piece of work.**
+- **Sim:** `~/projects/gpu-toolkit` `xboxsim` mirrors `auth.lua` and `power.lua` in C and replays the real Lua for parity (results there: `results/xboxsim.md`). It found four bugs, fixed in `73321d6` with a spec each: the expiry checked again at the POST; an ON cancels a TurnOff waiting to retry; a WakeUp waits until an accepted TurnOff has landed; a Room Off counts the rooms again at the POST. 10⁷ trials now break no invariant. **Every change to these modules updates xboxsim in the same piece of work.**
 - **Open on hardware:** test 3 (C4:url TLS to the four hosts on OS 3.4.3), test 6 (encrypted persistence across a Director restart), the WakeUp and TurnOff themselves (test 7), and what the media_player proxy expects back from ON/OFF (section 4).
 
 ## 10. Test log, continued
@@ -276,7 +276,7 @@ Owner direction: media controls (Navigator/remote keys to the Xbox) only over th
 
 ### 13b. Input replayed at session close (2026-12-08, 19:09-19:27), testing paused by owner
 
-Console restarted at about 19:08; from then on every connect sent a single ConnectRequest (probe fix 4a7949d). Owner watched the screen. All presses below were Acked or sent cleanly. None showed on screen while its session was open. Each showed later as one burst, about 1-2 min after the session closed. Right, Left, Right in one burst shows as a single step right.
+Console restarted at about 19:08; from then on every connect sent a single ConnectRequest (probe fix 8023813). Owner watched the screen. All presses below were Acked or sent cleanly. None showed on screen while its session was open. Each showed later as one burst, about 1-2 min after the session closed. Right, Left, Right in one burst shows as a single step right.
 
 | Session | Variant | Press sent | Session closed | Seen on screen |
 |---|---|---|---|---|
