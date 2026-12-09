@@ -13,9 +13,9 @@ from test_fake_xbox import ctl, fake, kinds  # noqa: F401  (fake starts the serv
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 
-def lua_remote(port, keys, hold=0.3, gap=0.4, timeout=60):
+def lua_remote(port, keys, hold=0.3, gap=0.4, timeout=60, extra=""):
 	cmd = ('eval "$(luarocks --local --lua-version=5.1 path)"; '
-		f'exec lua5.1 tools/sg_lua_remote.lua 127.0.0.1 {port} {keys} --hold {hold} --gap {gap}')
+		f'exec lua5.1 tools/sg_lua_remote.lua 127.0.0.1 {port} {keys} --hold {hold} --gap {gap} {extra}')
 	p = subprocess.run(["bash", "-c", cmd], cwd=ROOT, capture_output=True, text=True, timeout=timeout)
 	return p.returncode, p.stdout + p.stderr
 
@@ -64,3 +64,18 @@ def test_loss_never_duplicates_keys_and_at_most_two_connects(seed):
 		assert len(kinds(srv, "open")) <= 2, out
 		if code == 0:
 			assert got == ["DPadRight", "DPadLeft"] or len(got) < 2, out
+
+
+def test_first_key_survives_the_consoles_input_warmup():
+	# The real console drops a press sooner than about 1 s after the channels open; remote.lua
+	# waits SETTLE (1 s). With the settle removed the first key must be lost, so this catches a
+	# regression in either direction.
+	with fake(input_warmup=0.8) as srv:
+		code, out = lua_remote(srv.port, "DPadRight,DPadLeft")
+		assert code == 0, out
+		assert applied(srv) == ["DPadRight", "DPadLeft"], out
+	with fake(input_warmup=0.8) as srv:
+		code, out = lua_remote(srv.port, "DPadRight,DPadLeft", gap=1.0, extra="--settle 0")
+		assert applied(srv) == ["DPadLeft"], out
+		assert [e["buttons"] for e in kinds(srv, "dropped")] == ["DPadRight"], out
+

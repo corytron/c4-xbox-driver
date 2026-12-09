@@ -93,11 +93,14 @@ class Session:
 class FakeXbox:
 	def __init__(self, port=5050, bind="127.0.0.1", loss=0.0, seed=0, linger=10.0, control=None,
 				 fragment_every=0, liveid="FD00112233445566", name="XBOX", log=None,
-				 broadcast_disconnect_delay=0.0, status_every=STATUS_EVERY):
+				 broadcast_disconnect_delay=0.0, status_every=STATUS_EVERY, input_warmup=0.0):
 		self.bind, self.req_port, self.req_control = bind, port, control
 		self.loss, self.seed, self.linger = loss, seed, linger
 		self.fragment_every, self.liveid, self.name = fragment_every, liveid, name
 		self.broadcast_disconnect_delay = broadcast_disconnect_delay
+		# The real console drops a press that arrives less than about 1 s after the session's last
+		# channel opened (0 and 0.3 s lost it, 1 s delivered it: docs/power-design.md 13d).
+		self.input_warmup = input_warmup
 		self.status_every = status_every
 		self.log_fn = log
 		self.port = self.control_port = None
@@ -283,6 +286,7 @@ class FakeXbox:
 		cid = s.next_channel
 		s.next_channel += 1
 		s.channels[svc] = cid
+		s.channel_t = self.now()
 		if svc == "SystemBroadcast":
 			s.broadcast = True
 		self.log("session %d: StartChannel %s -> %d%s" % (s.n, svc, cid, "  (input now held until teardown)" if svc == "SystemBroadcast" else ""))
@@ -299,6 +303,11 @@ class FakeXbox:
 			return
 		before, s.buttons = s.buttons, code
 		if before != 0 or code == 0:
+			return
+		since = self.now() - getattr(s, "channel_t", 0)
+		if since < self.input_warmup:
+			self.event("dropped", session=s.n, buttons=button_name(code), code=code, since_channel=round(since, 3))
+			self.log("session %d: %s DROPPED (%.2f s after the last channel opened)" % (s.n, button_name(code), since))
 			return
 		if s.broadcast:
 			s.held.append((round(self.now(), 3), code))
@@ -526,13 +535,16 @@ def main():
 	ap.add_argument("--fragment-every", type=int, default=0, metavar="N", help="send every Nth ConsoleStatus fragmented")
 	ap.add_argument("--liveid", default="FD00112233445566")
 	ap.add_argument("--name", default="XBOX")
+	ap.add_argument("--input-warmup", type=float, default=0.0, metavar="S",
+		help="drop a press arriving less than S s after the last channel opened (real console: about 1)")
 	ap.add_argument("--broadcast-disconnect-delay", type=float, default=0.0, metavar="S",
 					help="a Disconnect on a session with SystemBroadcast open tears down after S seconds (0: at once)")
 	ap.add_argument("--status-every", type=float, default=STATUS_EVERY, help="seconds between ConsoleStatus messages (0: never)")
 	a = ap.parse_args()
 	srv = FakeXbox(port=a.port, bind=a.bind, loss=a.loss, seed=a.seed, linger=a.linger, control=a.control,
 				   fragment_every=a.fragment_every, liveid=a.liveid, name=a.name,
-				   broadcast_disconnect_delay=a.broadcast_disconnect_delay, status_every=a.status_every)
+				   broadcast_disconnect_delay=a.broadcast_disconnect_delay, status_every=a.status_every,
+				   input_warmup=a.input_warmup)
 	try:
 		srv.run_forever()
 	except KeyboardInterrupt:
