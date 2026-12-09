@@ -20,8 +20,8 @@ standard of the author's Hue driver.
   the earlier builds.
 - **Controller:** OS 3.4.1 or later (lua-openssl is needed), managed with
   Composer Pro 3.4.2 on the Windows machine.
-- **The console:** a Series X on Sleep power mode with Remote features on, on
-  a fixed address.
+- **The console:** a Series X on Sleep power mode with Remote features on;
+  its address is found and followed by the driver (#17).
 - **Not signed in to Xbox Live on the house**, so cloud power (Power On
   Console, Power Off Console, a room that picks a sleeping Xbox) is not in
   use there; everything else is.
@@ -76,7 +76,8 @@ Detail and dates in [`power-design.md`](power-design.md).
   the dead timer, no replay suppression
   ([`reviews/remote-2026-12-08.md`](reviews/remote-2026-12-08.md)).
 - **Known limits**: the iPhone remote has no Guide button and fixed labels;
-  the console needs a fixed address; power mode must be Sleep.
+  finding the console needs broadcast and multicast on the LAN; power mode
+  must be Sleep.
 
 ## Decided
 

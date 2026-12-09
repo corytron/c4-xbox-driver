@@ -122,9 +122,11 @@ The [manual](docs/driver-manual.md), "What you need", has the details.
   in Sleep does not answer the published local wake packet, and nothing
   local turns it off. Microsoft publishes no contract for the service the
   commands go through, and it could change.
-- The driver's own sign-in and its power commands have not yet been used on
-  the author's house; the same calls were verified from the development
-  machine against the same console ([`docs/status.md`](docs/status.md)).
+- Finding and following the console needs broadcast and multicast between
+  the controller and the console (one network, no Wi-Fi client
+  isolation); without them, type IP Address and reserve it in your router.
+  A console that changes address while asleep is found when it wakes, and
+  the room follows it up to about 20 seconds late, once.
 - The media-player remote of the Control4 app has no Guide button, and its
   labels are Control4's (Menu, Info, Eject), not the Xbox's.
 - No volume, no app launching, no now-playing: the room's volume goes to
@@ -358,8 +360,10 @@ Status** then reads *Sign-in needed*. **Sign Out** deletes it.
 What leaves your network, and when:
 
 - **Not signed in** (the default): nothing. The driver talks only to the
-  console at its typed address on UDP port 5050, for discovery and, while
-  the remote is in use, for the encrypted SmartGlass session.
+  console on UDP port 5050, for discovery and, while the remote is in use,
+  for the encrypted SmartGlass session. To find the console it also sends
+  a DIAL search (SSDP, UDP 1900 multicast) and SmartGlass discovery as a
+  LAN broadcast; both stay on your network.
 - **Signed in:** HTTPS calls to Microsoft only, to
   `login.microsoftonline.com` (the sign-in and the weekly token renewal),
   `user.auth.xboxlive.com` and `xsts.auth.xboxlive.com` (Xbox Live tokens)

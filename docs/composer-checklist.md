@@ -99,8 +99,10 @@ second console or a tester.
    manufacturer "Microsoft") to the room the console feeds, and bind its
    proxy (binding 5001) as that room's media source.
    - **Open.**
-5. Set **IP Address** to the console's address (a fixed address, reserved
-   in the router; placeholder `10.0.2.160`) and **Live ID** to the
+5. With the console awake, expect **Live ID** and **IP Address** to fill
+   by themselves within a few seconds (Console Search names the console).
+   On a network without broadcast or multicast, set **IP Address** to the
+   console's address (placeholder `10.0.2.160`) and **Live ID** to the
    console's Live ID (on the console, Settings > System > Console info,
    the line "XBOX network device ID"; or `tools/discover.py`; placeholder
    `FD00112233445566`). Expect **Power State** to read On or Asleep within

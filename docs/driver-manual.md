@@ -157,7 +157,8 @@ The sign-in is stored encrypted on the controller and survives updates and resta
 
 ## Limits
 
-- The console must have a fixed address; the driver does not search for it if it moves.
+- Finding and following the console needs broadcast and multicast between the controller and the console (one network, no Wi-Fi client isolation). Without them, type IP Address and reserve that address in your router.
+- A console that changes address while asleep is found again when it wakes; the room then follows it up to about 20 seconds late, once.
 - Power mode must be Sleep for the console to be seen at all when it is off.
 - Power on and off need the internet and the Xbox Live sign-in; Microsoft publishes no contract for that service and could change it.
 - The iPhone media-player remote has no Guide button and its labels are fixed; Menu is the Xbox button.

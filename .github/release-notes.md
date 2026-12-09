@@ -19,7 +19,7 @@ The driver's Documentation tab ends with the full list of releases.
 ### Requirements
 
 - A Control4 controller on OS 3.4.1 or newer (the driver's remote needs the controller's lua-openssl), managed with Composer Pro. Tested on OS 3.4.3 with Composer Pro 3.4.2 and an Xbox Series X; OS 4.x has not been tried.
-- An Xbox Series X on the controller's network at a fixed address, with Remote features on and its power mode set to Sleep. Awake and asleep, room follow and the remote stay on the local network. Turning the console on and off from Control4 needs an Xbox Live sign-in with an Azure app registration of your own; the Documentation tab has the steps.
+- An Xbox Series X on the controller's network (found and followed automatically; no fixed address needed), with Remote features on and its power mode set to Sleep. Awake and asleep, room follow and the remote stay on the local network. Turning the console on and off from Control4 needs an Xbox Live sign-in with an Azure app registration of your own; the Documentation tab has the steps.
 
 ### Verify a download
 

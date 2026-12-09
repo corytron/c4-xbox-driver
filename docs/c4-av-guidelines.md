@@ -151,7 +151,7 @@ Columns: **Id** (never reused or renumbered); **Requirement** (our words);
 | G55 | Clean up in `OnDriverDestroyed`: cancel timers, close connections. | API `22_miscellaneous/_24-OnDriverDestroyed.md`; FUND `28_api_specific_info/_3-DRIVERINIANDDESTRUCT.md` | There is no `OnDriverDestroyed` in the driver: an update or reload drops the SmartGlass session without a Disconnect and the console times it out. It has not been measured whether a reconnect straight after an update is delayed. Worth adding (it would close the session and the UDP binding). | Open (not met) |
 | G56 | Persist settings, not runtime state; do not write persisted values for nothing. | FUND `24_persisting_driver_data/_1-PERSISTINGDRIVERDATA.md`; API `26.5_persistence/_4-PersistSetValue.md` | Tokens and the console's identity are persisted; the last power state never is. | Met |
 | G57 | While the device is unreachable, say so (status, a variable, an event) and drop what can no longer be done, with a reason. | FUND `23_command_handling_and_dropped_connections/_1-COMMANDHANDLINGANDDROPPEDCONNECTIONS.md` | Asleep, Unknown (no answer yet or another console answered) and the cloud-side failures are told apart on Power State, Last Command and Remote Status. | Met |
-| G58 | Follow the device when its address changes, or say plainly that it does not. | API `32_serial_network_device/_16-SetBindingAddress.md`, `_28-OnNetworkBindingChanged.md` (for a static binding) | The address is the dealer's **IP Address** property; the console needs a reservation. A moved console reads Unknown, and a different console answering the address reads Unknown too (its Live ID does not match). | Departed: no automatic follow (D6) |
+| G58 | Follow the device when its address changes, or say plainly that it does not. | API `32_serial_network_device/_16-SetBindingAddress.md`, `_28-OnNetworkBindingChanged.md` (for a static binding) | The driver finds the console (SSDP, then a unicast SmartGlass discovery naming its Live ID) and writes **IP Address** when it answers elsewhere with the same Live ID; a sleep is believed only after a broadcast check finds it silent everywhere ([`discovery-design.md`](discovery-design.md)). A different console at the address reads Unknown and starts a search. | Met (#17) |
 | G59 | Use the controller's documented crypto calls where they exist, check them at run time, and say plainly when none is available. | API `6_encryption/_9-Hash.md`, `_10-HMAC.md`, `_8-GetSupportedDigests.md` | lua-openssl (`require 'openssl'`, controller OS 3.4.1 or later on the house) for ECDH P-256, AES-128-CBC and HMAC-SHA256; no fallback in plain Lua. The minimum OS in `driver.xml` is 3.3.0, so on 3.3.x to 3.4.0 the remote and sign-in cannot work. | Departed: no fallback (D7) |
 
 ### 2.8 Updating a released driver
@@ -180,8 +180,8 @@ Columns: **Id** (never reused or renumbered); **Requirement** (our words);
 
 | Status | Rows |
 |---|---|
-| Met | 47 |
-| Departed | 10 (G3, G6, G10, G16, G17, G46, G47, G58, G59, G64) |
+| Met | 48 |
+| Departed | 9 (G3, G6, G10, G16, G17, G46, G47, G59, G64) |
 | Open | 3 (G28, G29, G55) |
 | Not applicable | 11 (G4, G18, G19, G20, G21, G22, G26, G43, G68, G69, G70) |
 
@@ -211,9 +211,8 @@ guidance expects, with the reason. Numbers are never reused.
   answers, so its state cannot be pushed: discovery is polled (1 s asleep,
   4 s awake), a sleep needs two silent checks, and nothing else is sent to a
   sleeping console ([`power-design.md`](power-design.md), sections 11 and 12).
-- **D6. The address is typed, not followed** (G58). The console needs a
-  fixed address (a DHCP reservation); the Live ID in the discovery answer
-  proves it is the right console, and a mismatch reads Unknown.
+- **D6. (Withdrawn, #17.)** The address was typed and not followed; the
+  driver now finds and follows the console (G58 met).
 - **D7. lua-openssl is the only crypto, and the stated minimum OS is lower
   than the real one** (G59, G64). The SmartGlass session needs ECDH P-256,
   AES-CBC and HMAC-SHA256; lua-openssl provides them from controller OS

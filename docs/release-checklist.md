@@ -212,7 +212,7 @@ Once per new system version, before a build is called good on it:
    Asleep.
 2. The console's settings, read by the owner one screen at a time: Power
    mode (Sleep, not Energy saving), Remote features on, the console
-   still reachable at its fixed address.
+   still found by the driver (Console Search names it).
 3. Sections 1 and 3 on the new system version, a hand wake first.
 4. The system version and the result go into the build's issue and
    [`status.md`](status.md).
