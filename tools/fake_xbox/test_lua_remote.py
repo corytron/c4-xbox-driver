@@ -1,0 +1,66 @@
+"""The driver's own Lua (xbox/presence.lua's discovery request, xbox/sg.lua, xbox/remote.lua) against
+the fake console over real UDP, through tools/sg_lua_remote.lua. Run with the other fake tests:
+local/sgvenv/bin/python -m pytest tools/fake_xbox -q
+"""
+import contextlib
+import os
+import subprocess
+
+import pytest
+
+from test_fake_xbox import ctl, fake, kinds  # noqa: F401  (fake starts the server on a free port)
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+
+
+def lua_remote(port, keys, hold=0.3, gap=0.4, timeout=60):
+	cmd = ('eval "$(luarocks --local --lua-version=5.1 path)"; '
+		f'exec lua5.1 tools/sg_lua_remote.lua 127.0.0.1 {port} {keys} --hold {hold} --gap {gap}')
+	p = subprocess.run(["bash", "-c", cmd], cwd=ROOT, capture_output=True, text=True, timeout=timeout)
+	return p.returncode, p.stdout + p.stderr
+
+
+def applied(srv):
+	return [e["buttons"] for e in kinds(srv, "applied")]
+
+
+def test_keys_applied_live_in_order_and_session_closed_by_disconnect():
+	with fake() as srv:
+		code, out = lua_remote(srv.port, "DPadRight,DPadLeft,PadA")
+		assert code == 0, out
+		assert applied(srv) == ["DPadRight", "DPadLeft", "PadA"], out
+		assert all(not e.get("held") for e in kinds(srv, "applied")), out
+		assert len(kinds(srv, "open")) == 1, out
+		closes = kinds(srv, "close")
+		assert [c["reason"] for c in closes] == ["disconnect"], out
+
+
+def test_never_opens_system_broadcast():
+	with fake() as srv:
+		code, out = lua_remote(srv.port, "DPadUp", hold=1.0)
+		assert code == 0, out
+		for s in ctl(srv, "sessions")["sessions"]:
+			assert not s["broadcast"], s
+
+
+def test_asleep_console_no_session_and_clean_failure():
+	with fake() as srv:
+		ctl(srv, "sleep")
+		code, out = lua_remote(srv.port, "DPadRight", timeout=20)
+		assert code == 1, out
+		assert "no discovery reply" in out
+		assert kinds(srv, "open") == []
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3, 4, 5, 6])
+def test_loss_never_duplicates_keys_and_at_most_two_connects(seed):
+	# 15 % loss each way: a key may be lost with the session, but never applied twice, and the
+	# remote opens at most its two connect attempts (one ConnectRequest each).
+	with fake(loss=0.15, seed=seed) as srv:
+		code, out = lua_remote(srv.port, "DPadRight,DPadLeft", timeout=90)
+		got = applied(srv)
+		assert len(got) == len(set(got)), out
+		assert set(got) <= {"DPadRight", "DPadLeft"}, out
+		assert len(kinds(srv, "open")) <= 2, out
+		if code == 0:
+			assert got == ["DPadRight", "DPadLeft"] or len(got) < 2, out
