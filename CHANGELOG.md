@@ -68,6 +68,12 @@ listed; what a prerelease brought is in the release that follows it.
 - The manual and README say where the console shows its Live ID: Settings ›
   System › Console info, the line "XBOX network device ID". The earlier
   path (network settings) does not show it.
+- The manual walks through registering your own Azure app for the Xbox
+  Live sign-in, says that most Hotmail and Outlook.com accounts first need
+  a free Azure account (whose signup asks for a credit card, not charged),
+  says the "Allow this app to access your info?" page must be accepted
+  (without it the sign-in waits silently), and lists the sign-in errors
+  with what to do about each.
 
 ### Known limits
 - Turning the console on and off needs the Xbox Live sign-in: the console

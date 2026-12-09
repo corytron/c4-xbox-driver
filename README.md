@@ -110,7 +110,10 @@ The [manual](docs/driver-manual.md), "What you need", has the details.
   Settings › System › Console info, the line **XBOX network device ID**.
 - Only for power on and off from Control4: internet access from the
   controller, the Microsoft account that owns the console, and an Azure app
-  registration of your own (free; the manual has the steps).
+  registration of your own (each installation its own; never a shared one).
+  Registering is free, but most Hotmail and Outlook.com accounts first need a
+  **free Azure account, whose signup asks for a credit card** to verify you
+  (it is not charged). The manual walks through it.
 
 ### Limits
 
@@ -312,15 +315,24 @@ Microsoft's Xbox Live service, the same route the Xbox phone app uses: on
 this console the local wake packet does nothing, and there is no local
 off. Everything else stays on your network and works without it.
 
-1. Register your own app in the Azure portal (App registrations): account
-   type **Personal Microsoft accounts only**, no redirect address, and
-   **Allow public client flows** on. Copy its Application (client) ID into
-   **Client ID**.
+1. Register your own app in the Azure portal (portal.azure.com, Microsoft
+   Entra ID › App registrations › New registration): account type
+   **Personal Microsoft accounts only**, no redirect address; then under
+   Authentication set **Allow public client flows** to Yes and Save. Copy
+   the **Application (client) ID** (not the tenant or object ID) into
+   **Client ID**. If the portal says your account has no access or that
+   registrations outside a directory are not supported, which is usual for
+   Hotmail and Outlook.com accounts, first sign up for a **free Azure
+   account** with the same Microsoft account: the signup asks for a credit
+   card to verify you and does not charge it. Every installation registers
+   its own app; the driver ships none, and one must not be shared.
 2. Run **Start Xbox Live Sign-in**. **Sign-in Code** and **Sign-in URL**
    appear.
 3. On a phone or computer, open the URL, type the code and sign in with the
    Microsoft account that owns the console (the console must have Remote
-   features on).
+   features on). **Then accept the "Allow this app to access your info?"
+   page.** Without that, nothing happens: Sign-in Status stays *Waiting for
+   code* with no error until the code expires.
 4. **Sign-in Status** reads *Signed in as* your gamertag, **Console Name**
    fills in, and **Consoles In Account** lists the Live IDs of your
    consoles.
