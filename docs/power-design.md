@@ -253,7 +253,7 @@ Owner direction (2026-12-08): rely on local signals for awake/asleep, undocument
 
 ## 12. Build 6 (2026-12-08): the room follows the console
 
-Owner (2026-12-08), the most important use: pick up the controller and press the Xbox button, and the the Xbox's room comes on to the Xbox; the console sleeps by itself (power menu, idle timer), and the room turns off. Owner choices: a wake **switches from another source** too; a sleep turns a room off **only if the Xbox is still its source**.
+Owner (2026-12-08), the most important use: pick up the controller and press the Xbox button, and the room comes on to the Xbox; the console sleeps by itself (power menu, idle timer), and the room turns off. Owner choices: a wake **switches from another source** too; a sleep turns a room off **only if the Xbox is still its source**.
 
 - **Reuse, not rewrite:** `xbox/room.lua` is the Apple TV companion's room state machine (deployed as v1.1 build 87), copied at `4f065da` with only "Apple TV" changed to "Xbox". Its guards carry over: the first reading after a start is a baseline; no room-on within 20 s of a person's Room Off or of the room leaving the Xbox; a wake within 20 s of the room selecting the Xbox is Control4's own and selects nothing; one command per change, verified on variable 1000; at most 6 automatic room commands in 2 minutes. `SELECT_VIDEO_DEVICE {deviceid}` and `ROOM_OFF` are Snap One sample/library practice, verified on OS 3.4.3 by the Apple TV driver.
 - **Wake On Room Select and Sleep At Room Off are off in room.lua:** `power.lua` already does Control4 → Xbox through the proxy's ON/OFF for every room, with its room count.

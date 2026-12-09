@@ -104,7 +104,7 @@ if os.environ.get("SG_TRACE"):
 	_p.SmartglassProtocol.datagram_received = _recv
 from xbox.sg.enum import ConnectionState, GamePadButton, MediaControlCommand
 
-ADDRESS = "10.0.2.160"
+ADDRESS = os.environ.get("XBOX_ADDRESS", "10.0.2.160")  # placeholder; set XBOX_ADDRESS
 
 
 def set_address(spec):

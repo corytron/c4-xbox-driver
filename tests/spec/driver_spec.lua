@@ -14,7 +14,7 @@ describe("driver glue", function()
 			PersistSetValue = function(_, k, v) persisted[k] = v end,
 			PersistDeleteValue = function(_, k) persisted[k] = nil end,
 			SetPropertyAttribs = function() end,
-			GetDevicesByC4iName = function() return { ["11"] = "the Xbox's room", ["12"] = "Room Two" } end,
+			GetDevicesByC4iName = function() return { ["11"] = "Room One", ["12"] = "Room Two" } end,
 			RegisterVariableListener = function(_, d, v) listeners[#listeners + 1] = d end,
 			url = function()
 				local t = {}
