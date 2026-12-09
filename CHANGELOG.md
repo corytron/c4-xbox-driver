@@ -65,6 +65,10 @@ listed; what a prerelease brought is in the release that follows it.
   Sign-in Status "Sign-in needed (done handler: ... value expected)",
   because every Xbox Live answer without a Retry-After header was taken
   for an error.
+- While a sign-in waits, **Sign-in Status** says to enter the code and
+  then accept "Allow this app to access your info?": without that page the
+  sign-in waits silently until the code expires. With Debug Mode on, the
+  log shows each check with Microsoft.
 - The manual and README say where the console shows its Live ID: Settings ›
   System › Console info, the line "XBOX network device ID". The earlier
   path (network settings) does not show it.
