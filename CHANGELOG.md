@@ -14,6 +14,21 @@ listed; what a prerelease brought is in the release that follows it.
 
 ## Unreleased
 
+### Changed
+
+- Picking the Xbox in a room while the console is already on sends
+  nothing to Xbox Live: the driver asks the console on the network first.
+  Before, the room's select sent a WakeUp, often two.
+- **Last Room Action** after a Room Off now says "Control4 put the Xbox to
+  sleep: the room was turned off" instead of "the room is not on the Xbox",
+  and a console sleeping with its room already off says so.
+
+### Fixed
+
+- Every room line was written twice in the Lua output.
+- The driver no longer searches the network for the console at each start
+  when Live ID and IP Address are already set.
+
 ## 1.0 "Pip-Boy", build 79 (2026-12-09)
 
 ### Added
