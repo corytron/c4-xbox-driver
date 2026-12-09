@@ -131,6 +131,36 @@ local function live_id()
 	return id:match("^%x+$") and #id == 16 and id or nil
 end
 
+-- Every other device of this driver publishes its Live ID as the LIVE_ID variable, so a device
+-- with Live ID empty never claims a console another device already has (two consoles, one asleep
+-- while the second device is set up; docs/discovery-design.md A15). GetDeviceVariables keyed by
+-- variable id with a `name` per entry, as the Hue driver reads it (not in OnDriverInit).
+local function publish_live_id()
+	local id = live_id() or ""
+	if type(Variables) == "table" and Variables.LIVE_ID ~= nil then
+		pcall(C4.SetVariable, C4, "LIVE_ID", id)
+	else
+		pcall(C4.AddVariable, C4, "LIVE_ID", id, "STRING", true, false)
+	end
+end
+
+local function claimed_live_ids()
+	local out = {}
+	local ok, devices = pcall(C4.GetDevicesByC4iName, C4, "xbox_series_x.c4z")
+	if not ok or type(devices) ~= "table" then return out end
+	local okid, me = pcall(C4.GetDeviceID, C4)
+	for id in pairs(devices) do
+		if tonumber(id) ~= tonumber(okid and me) then
+			local okv, vars = pcall(C4.GetDeviceVariables, C4, tonumber(id))
+			for _, v in pairs(okv and type(vars) == "table" and vars or {}) do
+				local value = type(v) == "table" and v.name == "LIVE_ID" and tostring(v.value or ""):upper()
+				if value and #value == 16 then out[value] = true end
+			end
+		end
+	end
+	return out
+end
+
 local function ip_address()
 	local ip = prop("IP Address"):gsub("%s", "")
 	return ip:match("^%d+%.%d+%.%d+%.%d+$") and ip or nil
@@ -354,8 +384,10 @@ function OnDriverLateInit()
 		send = function(b, port, data) C4:SendToNetwork(b, port, data) end,
 		disconnect = function(b, port) C4:NetDisconnect(b, port) end } })
 	follow = Follow.new({ now = os.time, after = after, log = log, live_id = live_id, ip = ip_address,
+		claimed = claimed_live_ids,
 		set_live_id = function(id)
 			C4:UpdateProperty("Live ID", id) -- UpdateProperty does not call OnPropertyChanged: do its part
+			publish_live_id()
 			if power then power.name = nil power:read() end
 		end,
 		set_ip = function(ip)
@@ -365,6 +397,7 @@ function OnDriverLateInit()
 		status = function(text) C4:UpdateProperty("Console Search", text) end,
 		moved = function() if monitor then monitor:moved() end end }, finder)
 	monitor.follow = follow
+	publish_live_id()
 	-- Only a room's own commands: the Power On/Off actions act like a person at the console (an
 	-- action wake turns the room on to the Xbox; an action sleep turns a room on the Xbox off).
 	env.sent = function(kind, origin)
@@ -388,7 +421,7 @@ end
 function OnPropertyChanged(name)
 	if name == "Debug Mode" then debug_on = prop(name) == "On"
 	elseif name == "Client ID" and auth then auth:set_client((prop(name):gsub("%s", "")))
-	elseif name == "Live ID" and power then power.name = nil power:read()
+	elseif name == "Live ID" and power then publish_live_id() power.name = nil power:read()
 	elseif name == "IP Address" and power then connect_udp()
 	elseif ROOM_SETTINGS[name] and room then room_settings()
 	elseif (name == "Remote" or name == "Remote Idle Close (s)") and remote then remote_settings() end

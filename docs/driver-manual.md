@@ -25,7 +25,7 @@ Shows an Xbox Series X as a media source in your Control4 room, reads from the c
 
 1. Add the driver to the room the Xbox feeds (Items > Search: Series X Media Source). Connect its **HDMI Out** and **HDMI Audio Out** connections to the receiver or display input the Xbox is plugged into, and bind its Xbox Series X media connection as the room's media source.
 2. Turn the console on. Within a few seconds the driver finds it and fills **Live ID** and **IP Address** itself; **Console Search** says what it found. While the console sleeps the driver searches again every minute.
-3. If the house has more than one Xbox, Console Search lists them and fills nothing: type this room's console's **Live ID** (16 characters) into **Live ID**. On the console it is **Settings > System > Console info**, the line **XBOX network device ID** (starting with F; not the Console ID or the Global device ID on the same screen). The driver then finds that console's address.
+3. If the house has more than one Xbox, add one driver device per console. A device never takes a console another device already has. If several free consoles answer, Console Search lists them and fills nothing: type this room's console's **Live ID** (16 characters) into **Live ID**. On the console it is **Settings > System > Console info**, the line **XBOX network device ID** (starting with F; not the Console ID or the Global device ID on the same screen). The driver then finds that console's address.
 4. **Power State** shows On (console awake) or Asleep. If it stays Unknown, see Troubleshooting.
 5. Choose File > Refresh Navigators so that Navigators show the console and its remote.
 6. Optional: set up Xbox Live sign-in for power control (below).

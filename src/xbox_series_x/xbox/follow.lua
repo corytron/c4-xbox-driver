@@ -19,6 +19,7 @@
 --
 -- env: now(), after(sec, fn) -> cancel(), log(level, fmt, ...),
 --      live_id() -> stored Live ID or nil, ip() -> stored IP Address or nil,
+--      claimed() -> set of Live IDs other devices of this driver hold (optional),
 --      set_live_id(id), set_ip(ip) (write the property; the driver's OnPropertyChanged reacts as to
 --      a typed value), status(text) (the Console Search row), moved() (the monitor keeps its state
 --      across the reconnection)
@@ -55,6 +56,16 @@ end
 function Fw:apply(list)
 	local want, ip = self.env.live_id(), self.env.ip()
 	if not want then
+		local claimed = self.env.claimed and self.env.claimed() or {}
+		local free, taken = {}, {}
+		for _, c in ipairs(list) do
+			if claimed[c.live_id] then taken[#taken + 1] = c else free[#free + 1] = c end
+		end
+		list = free
+		if #list == 0 and #taken > 0 then
+			return say(self, "found only consoles other devices of this driver use (" .. describe(taken)
+				.. "); turn this room's console on, or type its Live ID")
+		end
 		if #list == 1 then
 			local c = list[1]
 			self.env.log("info", "follow: one console found, %s at %s: Live ID and IP Address filled", c.name, c.ip)

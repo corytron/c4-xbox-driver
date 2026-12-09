@@ -251,3 +251,26 @@ describe("monitor with follow", function()
 		assert.same({ "awake", "lost" }, reports)
 	end)
 end)
+
+describe("follow with other devices", function()
+	it("does not claim a console another device holds", function()
+		local props = {}
+		local fw, env, seen = follower(props, none, one("10.0.2.160"))
+		env.claimed = function() return { [ID] = true } end
+		fw:find("test")
+		env.run(5)
+		assert.is_nil(props.live_id)
+		assert.matches("other devices", seen.status)
+	end)
+	it("claims the free one of two", function()
+		local props = {}
+		local fw, env = follower(props, none, function()
+			return { { ip = "10.0.2.160", live_id = ID, name = "XBOX" }, { ip = "10.0.2.161", live_id = OTHER, name = "Den" } }
+		end)
+		env.claimed = function() return { [ID] = true } end
+		fw:find("test")
+		env.run(5)
+		assert.equal(OTHER, props.live_id)
+		assert.equal("10.0.2.161", props.ip)
+	end)
+end)

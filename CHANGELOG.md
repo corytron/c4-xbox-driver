@@ -29,7 +29,8 @@ listed; what a prerelease brought is in the release that follows it.
 - The driver finds the console itself, with no fixed address needed: with
   one Xbox on the network it fills **Live ID** and **IP Address**; with
   several it fills nothing and lists them in the read-only **Console
-  Search** property. It follows the console to a new address when the
+  Search** property; a device never takes a console another device of the
+  driver already has (one device per console). It follows the console to a new address when the
   router hands one out, and a console that moved while on is not mistaken
   for one that went to sleep, so the room stays on (#17).
 - The room follows the console: waking the Xbox with its controller or its
