@@ -32,6 +32,7 @@ import shutil
 import stat
 import struct
 import subprocess
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -316,12 +317,26 @@ class ReleaseBuildTest(BuildCase):
             "docs/driver-manual.md",
             "# Demo driver\n\nSubtitle.\n\n## Setup\n\n- one **bold** step\n- two `code` step\n",
         )
+        # A tracked tab that is not the manual rendered fails the build and says how to fix it.
+        code, out, err = self.build()
+        self.assertEqual(code, 1, out)
+        self.assertIn("src/%s/www/documentation.html is not docs/driver-manual.md rendered" % DRIVER, out + err)
+        self.assertFalse(os.path.exists(self.package()))
+        rendered = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                os.path.join(TOOLS, "manual.py"),
+                "--file",
+                os.path.join(self.root, "docs/driver-manual.md"),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        self.write("src/%s/www/documentation.html" % DRIVER, rendered)
         code, out, err = self.build()
         self.assertEqual(code, 0, err)
-        self.assertIn(
-            "src/%s/www/documentation.html is replaced by the manual rendered from docs/driver-manual.md" % DRIVER,
-            out + err,
-        )
         doc = self.read("www/documentation.html").decode()
         self.assertIn("<h1>Demo driver</h1>", doc)
         self.assertIn('<h2 id="setup">Setup</h2>', doc)
