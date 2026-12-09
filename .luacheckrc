@@ -55,3 +55,8 @@ files["tests"] = {
 	-- The fake C4 methods mirror the real colon-call signatures.
 	self = false,
 }
+
+-- VM research scripts (docs/scaffold-design.md section 6: kept as recorded, lint only). The controller
+-- probe was pasted into Composer's Lua tab, so its lines stay whole; it checks for LuaJIT's jit global.
+files["tools/controller_probe_sg.lua"] = { max_line_length = false, read_globals = { "jit" } }
+files["tools/sg_lua_remote.lua"] = { max_line_length = false }
