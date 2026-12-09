@@ -45,7 +45,7 @@ describe("driver glue", function()
 		assert.truthy(updated["Last Command"]:find("off"))
 	end)
 
-	it("sends the Navigator button lists at load and keeps Power State with the monitor", function()
+	it("keeps Power State with the monitor", function()
 		local sent, updated, report = {}, {}, nil
 		_G.Properties = { ["Client ID"] = "", ["Live ID"] = "FD00112233445566", ["Debug Mode"] = "Off" }
 		_G.C4 = setmetatable({
@@ -65,8 +65,7 @@ describe("driver glue", function()
 		local ok, err = pcall(function()
 			dofile("src/xbox_series_x/driver.lua")
 			OnDriverLateInit()
-			assert.are.same({ 5001, "GUIDE,MENU,INFO,CANCEL" }, sent.UPDATE_TRANSPORTS_BUTTONS)
-			assert.are.same({ 5001, "DPAD,PG_UP,PG_DOWN" }, sent.UPDATE_TRANSPORTS_SUPPORTED)
+			assert.is_nil(sent.UPDATE_TRANSPORTS_BUTTONS) -- no <transports>: see driver.xml
 			report("awake", "push")
 			assert.are.equal("On", updated["Power State"])
 			report("asleep", "push")

@@ -29,21 +29,8 @@
 		<has_scan_rev>False</has_scan_rev>
 		<has_skip_fwd>False</has_skip_fwd>
 		<has_skip_rev>False</has_skip_rev>
-		<!-- Navigator buttons (Dynamic Transport Controls, OS 3.2.3+): the D-pad and page keys, and a
-		     button bar for the Xbox keys the Navigator has no hard button for. Each sends its command
-		     to this proxy; ReceivedFromProxy maps it to the console button (driver.lua KEYS). -->
-		<transports>
-			<supported>DPAD, PG_UP, PG_DOWN</supported>
-			<button_bar>
-				<buttons>
-					<button><id>GUIDE</id><name>Guide</name><command>GUIDE</command><type>PROXY</type></button>
-					<button><id>MENU</id><name>Menu</name><command>MENU</command><type>PROXY</type></button>
-					<button><id>INFO</id><name>View</name><command>INFO</command><type>PROXY</type></button>
-					<button><id>CANCEL</id><name>Back</name><command>CANCEL</command><type>PROXY</type></button>
-				</buttons>
-				<default_buttons>GUIDE, MENU, INFO, CANCEL</default_buttons>
-			</button_bar>
-		</transports>
+		<!-- No <transports>: on the owner's iPhone any declaration empties the remote's top row and
+		     draws no button bar, even after Refresh Navigators (builds 52-55 here; Vizio driver D17). -->
 		<!-- The Navigator (T3/T4, app, on-screen, Halo) icon for the Watch
 		     list: 70, 90 and 300 px per UIB 104/_1, plus 512 and 1024 for
 		     high-resolution app screens, as the owner's sync box driver does. -->
