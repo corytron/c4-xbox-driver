@@ -97,9 +97,9 @@ The [manual](docs/driver-manual.md), "What you need", has the details.
   asleep, room follow and cloud power do not. Tested on OS 3.4.3 with
   Composer Pro 3.4.2; OS 4.x has not been tried.
 - An **Xbox Series X** on the same network as the controller, preferably
-  on Ethernet, at a **fixed address** (a DHCP reservation in your router):
-  the driver talks to the address you type and does not search for the
-  console. Other Xbox models have not been tried.
+  on Ethernet. No fixed address is needed: the driver finds the console on
+  the network (broadcast and SSDP) and follows it when the router hands it
+  a new address. Other Xbox models have not been tried.
 - On the console, **Power mode: Sleep** (Settings › General › Power
   options), not Energy-saving: in Energy-saving the console does not listen
   on the network at all, so the room cannot follow it and nothing can wake
@@ -122,9 +122,11 @@ The [manual](docs/driver-manual.md), "What you need", has the details.
   in Sleep does not answer the published local wake packet, and nothing
   local turns it off. Microsoft publishes no contract for the service the
   commands go through, and it could change.
-- The driver's own sign-in and its power commands have not yet been used on
-  the author's house; the same calls were verified from the development
-  machine against the same console ([`docs/status.md`](docs/status.md)).
+- Finding and following the console needs broadcast and multicast between
+  the controller and the console (one network, no Wi-Fi client
+  isolation); without them, type IP Address and reserve it in your router.
+  A console that changes address while asleep is found when it wakes, and
+  the room follows it up to about 20 seconds late, once.
 - The media-player remote of the Control4 app has no Guide button, and its
   labels are Control4's (Menu, Info, Eject), not the Xbox's.
 - No volume, no app launching, no now-playing: the room's volume goes to
@@ -206,8 +208,11 @@ section has every step. In short:
    (Items pane, Search). Connect its **HDMI Out** and **HDMI Audio Out** to
    the input of the receiver or display the Xbox is plugged into, so the
    room has it as a media source.
-3. Type the console's address into **IP Address** and its Live ID into
-   **Live ID**. Within a few seconds **Power State** reads On or Asleep.
+3. Turn the console on. Within a few seconds the driver fills **Live ID**
+   and **IP Address** itself and **Console Search** says what it found. With
+   more than one Xbox in the house it fills nothing and lists them: type
+   this room's Live ID and the driver finds its address. **Power State**
+   then reads On or Asleep.
 4. **File > Refresh Navigators**, so touch screens and the Control4 app
    show the Xbox and its remote.
 5. Optional: sign in to Xbox Live for power on and off
@@ -238,8 +243,9 @@ button after changing one; the read-only rows are the driver's.
 | --- | --- |
 | **Driver Version** | The build number (an integer; a development build ends in `-dev`). Read-only. |
 | **Client ID** | The Application (client) ID of your own Azure app registration. Needed only for the Xbox Live sign-in; a client id is not a secret, but it is yours. |
-| **Live ID** | The console's 16-character Live ID. The driver believes only a console that answers with this id. |
-| **IP Address** | The console's fixed address on your network. |
+| **Live ID** | The console's 16-character Live ID. Filled by the driver when exactly one console answers; once set, never changed by the driver. The driver believes only a console that answers with this id. |
+| **IP Address** | The console's address. Filled and kept current by the driver: when the console answers from another address with the same Live ID, the driver moves there. |
+| **Console Search** | What the driver's last search for the console found, and when. Read-only. |
 | **Console Name** | The console's name in your Microsoft account, once signed in. Read-only. |
 | **Power State** | On, Asleep or Unknown, read from the console itself. Unknown means no check was possible (no address, no connection) or a different console answered at that address. Read-only. |
 | **Last Command** | What the last power command did, or why it was not sent (sign-in needed, Remote features off, console in a system update, cloud unreachable). Read-only. |
@@ -354,8 +360,10 @@ Status** then reads *Sign-in needed*. **Sign Out** deletes it.
 What leaves your network, and when:
 
 - **Not signed in** (the default): nothing. The driver talks only to the
-  console at its typed address on UDP port 5050, for discovery and, while
-  the remote is in use, for the encrypted SmartGlass session.
+  console on UDP port 5050, for discovery and, while the remote is in use,
+  for the encrypted SmartGlass session. To find the console it also sends
+  a DIAL search (SSDP, UDP 1900 multicast) and SmartGlass discovery as a
+  LAN broadcast; both stay on your network.
 - **Signed in:** HTTPS calls to Microsoft only, to
   `login.microsoftonline.com` (the sign-in and the weekly token renewal),
   `user.auth.xboxlive.com` and `xsts.auth.xboxlive.com` (Xbox Live tokens)
@@ -397,8 +405,11 @@ does.
 The manual's Troubleshooting table goes through every symptom. The usual
 ones:
 
-- **Power State stays Unknown:** check IP Address and Live ID; Unknown also
-  means a different console answered at that address.
+- **Power State stays Unknown:** read **Console Search**. "No console
+  answered" with the console on means broadcast and multicast do not reach
+  it (separate VLANs, Wi-Fi client isolation): put both on one network, or
+  type IP Address and reserve it in your router. Unknown also means a
+  different console answered at that address.
 - **Power State says Asleep while the console is on:** the console is in
   Energy-saving mode, unplugged or off the network; set its power mode to
   Sleep.

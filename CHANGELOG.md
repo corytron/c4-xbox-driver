@@ -20,12 +20,19 @@ listed; what a prerelease brought is in the release that follows it.
   sound, its own icon on Navigators, and a Documentation tab with the
   owner's manual and this list of releases.
 - Awake or asleep from the console itself: the driver asks the console at
-  the typed **IP Address** over the local network (SmartGlass discovery,
+  its **IP Address** over the local network (SmartGlass discovery,
   UDP port 5050), every second while it is asleep and every 4 seconds while
   it is awake, and shows **Power State** On, Asleep or Unknown. No cloud and
   no sign-in are needed for it. A wake is seen within about 1 to 3 seconds;
   a sleep needs two silent checks in a row, so a lost answer never reads as
   asleep.
+- The driver finds the console itself, with no fixed address needed: with
+  one Xbox on the network it fills **Live ID** and **IP Address**; with
+  several it fills nothing and lists them in the read-only **Console
+  Search** property; a device never takes a console another device of the
+  driver already has (one device per console). It follows the console to a new address when the
+  router hands one out, and a console that moved while on is not mistaken
+  for one that went to sleep, so the room stays on (#17).
 - The room follows the console: waking the Xbox with its controller or its
   power button turns its room on with the Xbox as the source, also from
   another source unless **Switch From Another Source** is No; when the Xbox

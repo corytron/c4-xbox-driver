@@ -26,6 +26,10 @@ describe("driver glue", function()
 				return t
 			end,
 			JsonDecode = function() return {} end,
+			CreateNetworkConnection = function() end,
+			NetConnect = function() end,
+			NetDisconnect = function() end,
+			SendToNetwork = function() end,
 		}
 		local real_print = print
 		_G.print = function() end

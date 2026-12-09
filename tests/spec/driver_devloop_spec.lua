@@ -40,6 +40,10 @@ describe("driver dev-loop hook", function()
 				return t
 			end,
 			JsonDecode = function() return {} end,
+			CreateNetworkConnection = function() end,
+			NetConnect = function() end,
+			NetDisconnect = function() end,
+			SendToNetwork = function() end,
 		}
 		dofile("src/xbox_series_x/driver.lua")
 	end

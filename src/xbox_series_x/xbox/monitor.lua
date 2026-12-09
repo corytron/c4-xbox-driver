@@ -16,6 +16,7 @@
 -- room.lua takes as a fresh baseline (G1).
 --
 -- env: after(sec, fn) -> cancel(), log(level, fmt, ...). presence: presence.lua instance.
+-- monitor.follow (optional, follow.lua): confirms a sleep and looks for a moved console (#17).
 local M = {}
 M.__index = M
 
@@ -56,19 +57,55 @@ function M:tick()
 	end)
 end
 
+-- The console moved (follow.lua writes the new address): the reconnection's "unknown" results are
+-- not a loss, so the state is kept until a real reading at the new address, at most MOVE_HOLD of
+-- them (docs/discovery-design.md section 3.3).
+M.MOVE_HOLD = 10
+function M:moved()
+	self.hold = M.MOVE_HOLD
+end
+
 -- Every presence result, this loop's or power.lua's.
 function M:result(st)
 	if st == "awake" then
-		self.asleep_run = 0
+		self.asleep_run, self.hold = 0, nil
 		return self:tell("awake")
 	end
 	if st == "asleep" then
+		self.hold = nil
 		self.asleep_run = self.asleep_run + 1
+		if self.follow then self.follow:check() end
 		if self.state == "awake" and self.asleep_run < M.SLEEP_CONFIRM then return end
+		-- After "lost" too: a console that moved while the link was down reads as asleep at its old
+		-- address (simulation, seed 1 trial 340268: a false room off).
+		if self.state ~= "asleep" and self.follow then
+			-- A silence at the stored address is a sleep only if the console is silent everywhere: a
+			-- console that changed address while awake answers the broadcast (section 3.3).
+			if self.confirming then return end
+			self.confirming = true
+			return self.follow:confirm(function(elsewhere)
+				self.confirming = false
+				if elsewhere then
+					self.asleep_run = 0
+					return
+				end
+				if self.state ~= "asleep" and (self.state ~= "awake" or self.asleep_run >= M.SLEEP_CONFIRM) then
+					self:tell("asleep")
+				end
+			end)
+		end
 		return self:tell("asleep")
 	end
 	-- unknown or mismatch
 	self.asleep_run = 0
+	if self.hold and self.hold > 0 and st == "unknown" then
+		self.hold = self.hold - 1
+		return
+	end
+	self.hold = nil
+	if self.follow then
+		if st == "mismatch" then self.follow:find("another console at the address") else self.follow:check() end
+	end
 	self:tell("lost")
 end
 

@@ -39,6 +39,42 @@ function Pr.is_answer(data, live_id)
 		and live_id ~= nil and data:find(live_id, 1, true) ~= nil
 end
 
+-- The console's identity in a Discovery Response (docs/discovery-design.md section 3.1): its Live
+-- ID (the certificate's last commonName, 16 hex digits, upper case) and its name (the console's own,
+-- shown to the dealer only). nil for anything else. Never raises: the datagram is unauthenticated.
+-- Layout as tools/discover.py parses it: header (6), flags (4), client type (2), name and uuid as
+-- SmartGlass strings (uint16 length, bytes, NUL), last error (4), uint16 certificate length, DER.
+function Pr.identity(data)
+	if type(data) ~= "string" or #data < 16 or #data > 2048 or data:byte(1) ~= 0xDD or data:byte(2) ~= 0x01 then
+		return nil
+	end
+	local function u16(at) local a, b = data:byte(at, at + 1) return a and b and a * 256 + b or nil end
+	local off = 13
+	local nlen = u16(off)
+	if not nlen or off + 2 + nlen > #data then return nil end
+	local name = data:sub(off + 2, off + 1 + nlen)
+	off = off + 2 + nlen + 1
+	local ulen = u16(off)
+	if not ulen then return nil end
+	off = off + 2 + ulen + 1 + 4
+	local clen = u16(off)
+	if not clen or off + 1 + clen > #data then return nil end
+	local der = data:sub(off + 2, off + 1 + clen)
+	local cn, i = nil, 1
+	while true do
+		local j = der:find("\6\3\85\4\3", i, true) -- OID 2.5.4.3, commonName
+		if not j then break end
+		local tag, n = der:byte(j + 5, j + 6)
+		if (tag == 0x0C or tag == 0x13 or tag == 0x16) and n and n < 0x80 then cn = der:sub(j + 7, j + 6 + n) end
+		i = j + 5
+	end
+	if not cn then return nil end
+	cn = cn:upper()
+	if #cn ~= 16 or not cn:match("^%x+$") then return nil end
+	name = name:gsub("[%z\1-\31\127]", "")
+	return cn, name:sub(1, 64)
+end
+
 function Pr.new(env)
 	return setmetatable({ env = env, state = nil, checking = nil, gen = 0 }, Pr)
 end
