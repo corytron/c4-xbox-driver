@@ -273,3 +273,19 @@ Owner direction: media controls (Navigator/remote keys to the Xbox) only over th
 - **Lockout cause found** [verified by packet trace, `SG_TRACE=1`, `local/sg-trace1.log`]: the console's SmartGlass service handles sessions in order. While it stalled, the library resent the same ConnectRequest every 5 s (27 in 131 s). The console then answered all 27 at once (27 ConnectResponses, a seq=1 ConsoleStatus from each new session), so every retry opened a session and all but one were orphans. Root bug: xbox-smartglass-core 1.3 `protocol.connect()` loops `while tries < retries` and never increments `tries`. Acks come from a lower layer straight away, but input is applied only when the queue reaches that session, which explains the presses arriving 2 min late. Driver rule: one ConnectRequest per connect with a long wait, never a blind resend; always send Disconnect; keep one persistent session. `sg_probe.py` now does the first two.
 - **Reconnect delay (superseded by the line above):** this connect took 45.8 s, the library retrying, even though the previous session had sent Disconnect (AppClose) about 2 min earlier.
 - **Not decided (owner, 2026-12-08: "not ready to give up on local controls"):** untested so far: the pairing state of the anonymous session (an unpaired client may be allowed to connect and read status but not to inject input); a paired (authenticated) connect, where the Xbox Live token is only presented once in the ConnectRequest and every command stays on the LAN; the console's Xbox app preferences setting.
+
+### 13b. Input replayed at session close (2026-12-08, 19:09-19:27), testing paused by owner
+
+Console restarted at about 19:08; from then on every connect sent a single ConnectRequest (probe fix 4a7949d). Owner watched the screen. All presses below were Acked or sent cleanly. None showed on screen while its session was open. Each showed later as one burst, about 1-2 min after the session closed. Right, Left, Right in one burst shows as a single step right.
+
+| Session | Variant | Press sent | Session closed | Seen on screen |
+|---|---|---|---|---|
+| 19:09 (first after restart, connect 0.04 s) | acked, ms timestamp, lib LocalJoin | R,L,R 19:09:03-05 | 19:09:07 | one step right about 19:11:15 |
+| 19:17 (connect 169 s) | C# style: timestamp 0, no ack, LocalJoin v44 1280x720 | R,L,R 19:17:03-07 | 19:18:08 (held 60 s) | one step right about 19:19:10 |
+| 19:21 (connect 141 s) | C# style, single press | R 19:21:03 | 19:22:07 (held 60 s) | step right about 19:23:09 |
+| 19:25 (connect 127 s) | C# style, single press, immediate Disconnect | R 19:25:04 | 19:25:07 | not seen by 19:27 |
+
+- Every connect after the first waited 127-180 s, even after a clean Disconnect (AppClose) with 2 s before the socket closed. Only the first connect after a restart was immediate.
+- The research found no difference in timestamp, need_ack, ack channel or LocalJoin that explains this (`docs/research/smartglass-input-wire.md`). Changing all three together changed nothing.
+- Next suspects, not yet tested: (1) open only the SystemInput channel; the library and C# also open SystemBroadcast (game streaming), SystemMedia, SystemText and TVRemote. Probe option `SG_CHANNELS=SystemInput`. (2) Whether the console's own setting ("Remote features" / "Xbox app connectivity") or a game-streaming state holds the session.
+- A ConnectRequest from the stopped input-only test (about 19:25:10) may have opened one more session on the console with no Disconnect.
