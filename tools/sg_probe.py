@@ -107,6 +107,23 @@ from xbox.sg.enum import ConnectionState, GamePadButton, MediaControlCommand
 ADDRESS = "10.0.2.160"
 
 
+def set_address(spec):
+	"""--address HOST[:PORT]: talk to this one address only (no broadcast or multicast), e.g. the fake
+	console in tools/fake_xbox on 127.0.0.1:PORT. The library hardcodes port 5050 in two places."""
+	global ADDRESS
+	host, _, port = spec.partition(":")
+	ADDRESS = _proto.BROADCAST = _proto.MULTICAST = host
+	if port:
+		_proto.PORT = int(port)
+		orig = asyncio.BaseEventLoop.create_datagram_endpoint
+
+		async def cde(self, factory, *a, remote_addr=None, **k):
+			if remote_addr and remote_addr[1] == 5050:
+				remote_addr = (remote_addr[0], int(port))
+			return await orig(self, factory, *a, remote_addr=remote_addr, **k)
+		asyncio.BaseEventLoop.create_datagram_endpoint = cde
+
+
 PAIRED = False
 
 
@@ -155,7 +172,10 @@ async def main():
 	ap.add_argument("--gap", type=float, default=0.4)
 	ap.add_argument("--wait", type=float, default=180)
 	ap.add_argument("--paired", action="store_true", help="present the Xbox Live user token at connect")
+	ap.add_argument("--address", help="console address HOST[:PORT] instead of %s (for the fake console)" % ADDRESS)
 	a = ap.parse_args()
+	if a.address:
+		set_address(a.address)
 	global PAIRED
 	PAIRED = a.paired
 	c = await connect()
