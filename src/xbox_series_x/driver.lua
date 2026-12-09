@@ -287,6 +287,10 @@ function OnDriverLateInit()
 		status = function(text) C4:UpdateProperty("Remote Status", text) end })
 	remote_settings()
 	monitor = Monitor.new(env, presence, function(state, origin)
+		-- Power State follows the monitor too, not only power.lua's own checks (build 53: the
+		-- console slept at 21:16:55 and the property stayed On).
+		local shown = ({ awake = "On", asleep = "Asleep", lost = "Unknown" })[state]
+		if power and shown and shown ~= power.state then power.state = shown show() end
 		local ok, err = pcall(room.on_power, room, state, origin)
 		if not ok then log("error", "room: %s", tostring(err)) end
 		ok, err = pcall(remote.on_power, remote, state)

@@ -44,4 +44,38 @@ describe("driver glue", function()
 		_G.print = real_print
 		assert.truthy(updated["Last Command"]:find("off"))
 	end)
+
+	it("sends the Navigator button lists at load and keeps Power State with the monitor", function()
+		local sent, updated, report = {}, {}, nil
+		_G.Properties = { ["Client ID"] = "", ["Live ID"] = "FD00112233445566", ["Debug Mode"] = "Off" }
+		_G.C4 = setmetatable({
+			UpdateProperty = function(_, k, v) updated[k] = v; Properties[k] = v end,
+			GetDriverConfigInfo = function() return "9" end,
+			GetProxyDevices = function() return 501 end,
+			SetTimer = function(_, ms, fn) return { Cancel = function() end } end,
+			PersistGetValue = function() end,
+			GetDevicesByC4iName = function() return {} end,
+			SendToProxy = function(_, b, cmd, t) sent[cmd] = { b, t.replace } end,
+		}, { __index = function() return function() end end })
+		local real_monitor = package.loaded["xbox.monitor"]
+		package.loaded["xbox.monitor"] = { new = function(_, _, cb) report = cb
+			return { start = function() end, stop = function() end, result = function() end } end }
+		local real_print = print
+		_G.print = function() end
+		local ok, err = pcall(function()
+			dofile("src/xbox_series_x/driver.lua")
+			OnDriverLateInit()
+			assert.are.same({ 5001, "GUIDE,MENU,INFO,CANCEL" }, sent.UPDATE_TRANSPORTS_BUTTONS)
+			assert.are.same({ 5001, "DPAD,PG_UP,PG_DOWN" }, sent.UPDATE_TRANSPORTS_SUPPORTED)
+			report("awake", "push")
+			assert.are.equal("On", updated["Power State"])
+			report("asleep", "push")
+			assert.are.equal("Asleep", updated["Power State"])
+			report("lost", "push")
+			assert.are.equal("Unknown", updated["Power State"])
+		end)
+		_G.print = real_print
+		package.loaded["xbox.monitor"] = real_monitor
+		assert(ok, err)
+	end)
 end)
