@@ -1,0 +1,6 @@
+# fixed test key for reference vectors, not used by the driver
+aa63bf52da518cd8c2a646ed2634b202771ee2f5:tests/fixtures/sg_vectors.lua:private-key:1066
+# fixed test key for reference vectors, not used by the driver
+b63ecf3fcf2db1ba354b56ea50f9ee3914f26d94:tools/controller_probe_sg.lua:private-key:44
+# fixed test key for reference vectors, not used by the driver
+aa63bf52da518cd8c2a646ed2634b202771ee2f5:tools/sg_vectors.py:private-key:43
