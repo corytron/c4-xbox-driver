@@ -251,7 +251,12 @@ end
 
 local function listen(rid, var)
 	local rok, err = pcall(C4.RegisterVariableListener, C4, rid, var)
-	if not rok then log("warn", "rooms: no listener on room %d variable %d: %s", rid, var, tostring(err)) end
+	if not rok then return log("warn", "rooms: no listener on room %d variable %d: %s", rid, var, tostring(err)) end
+	-- The listener brings changes only, no first value (house, OS 3.4, 2026-12-09: after an update in
+	-- place the room stayed "not known" and a sleep left it on). Read the value now as the baseline;
+	-- room.lua takes a first value as a baseline and acts only on later changes.
+	local gok, value = pcall(C4.GetDeviceVariable, C4, rid, var)
+	if gok and value ~= nil then OnWatchedVariableChanged(rid, var, tostring(value)) end
 end
 
 local function watch_rooms()
