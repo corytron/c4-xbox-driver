@@ -76,7 +76,9 @@ function M:result(st)
 		self.asleep_run = self.asleep_run + 1
 		if self.follow then self.follow:check() end
 		if self.state == "awake" and self.asleep_run < M.SLEEP_CONFIRM then return end
-		if self.state == "awake" and self.follow then
+		-- After "lost" too: a console that moved while the link was down reads as asleep at its old
+		-- address (simulation, seed 1 trial 340268: a false room off).
+		if self.state ~= "asleep" and self.follow then
 			-- A silence at the stored address is a sleep only if the console is silent everywhere: a
 			-- console that changed address while awake answers the broadcast (section 3.3).
 			if self.confirming then return end
@@ -87,7 +89,9 @@ function M:result(st)
 					self.asleep_run = 0
 					return
 				end
-				if self.state == "awake" and self.asleep_run >= M.SLEEP_CONFIRM then self:tell("asleep") end
+				if self.state ~= "asleep" and (self.state ~= "awake" or self.asleep_run >= M.SLEEP_CONFIRM) then
+					self:tell("asleep")
+				end
 			end)
 		end
 		return self:tell("asleep")
