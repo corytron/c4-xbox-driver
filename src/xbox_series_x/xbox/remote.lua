@@ -23,7 +23,9 @@
 local R = {}
 R.__index = R
 
-R.CONNECT_WAIT = 10   -- s for the ConnectResponse
+R.CONNECT_WAIT = 3    -- s for the ConnectResponse (the console answers in 0.01-0.07 s when it is free)
+R.JOIN_WAIT = 5       -- s from the ConnectResponse to the input channel (xboxremote: a lost
+                      -- StartChannelResponse otherwise left the session joining for good)
 R.RETRY_GAP = 2       -- s before the one further connect attempt
 R.ATTEMPTS = 2
 R.HEARTBEAT = 3       -- s, an empty Ack asking for an Ack (the reference clients)
@@ -121,7 +123,19 @@ local function fail(self, why)
 	status(self, "Unavailable: " .. why)
 end
 
-local function attempt(self)
+local attempt
+-- One more attempt (a new connect with new keys) if one is left, else Unavailable.
+local function retry_or_fail(self, why)
+	if self.attempt < R.ATTEMPTS and self.env.awake() then
+		log(self, "info", "%s (attempt %d); one more in %d s", why, self.attempt, R.RETRY_GAP)
+		self.state = "retrying" -- keys pressed now wait for this attempt; they do not start another
+		timer(self, "retry", R.RETRY_GAP, function() attempt(self) end)
+	else
+		fail(self, why)
+	end
+end
+
+attempt = function(self)
 	local pub = self.env.pubkey()
 	if not pub then
 		self:close(nil, false)
@@ -148,13 +162,7 @@ local function attempt(self)
 	timer(self, "connect", R.CONNECT_WAIT, function()
 		-- No answer. Never resend the same request: a second attempt is a new connect with new keys.
 		self.state, self.ctx = "closed", nil
-		if self.attempt < R.ATTEMPTS and self.env.awake() then
-			log(self, "info", "no answer to connect attempt %d; one more in %d s", self.attempt, R.RETRY_GAP)
-			self.state = "retrying" -- keys pressed now wait for this attempt; they do not start another
-			timer(self, "retry", R.RETRY_GAP, function() attempt(self) end)
-		else
-			fail(self, "the console did not answer")
-		end
+		retry_or_fail(self, "the console did not answer")
 	end)
 	log(self, "debug", "connect attempt %d", self.attempt)
 	status(self, "Connecting")
@@ -255,6 +263,7 @@ local function on_message(self, m)
 		if name and m.body.result == 0 then
 			self.channels[name] = m.body.target_channel_id
 			if name == "SystemInput" and self.state == "joining" then
+				if self.timers.join then self.timers.join() self.timers.join = nil end
 				self.state = "ready"
 				log(self, "info", "ready in %.2f s", self.env.now() - self.opened_at)
 				status(self, "Connected")
@@ -290,6 +299,10 @@ function R:received(data)
 		self.opened_at = self.opened_at or self.env.now()
 		self.join_seq = send_msg(self, "LocalJoin", self.sg.ANDROID_JOIN, { need_ack = true })
 		heartbeat(self)
+		timer(self, "join", R.JOIN_WAIT, function()
+			self:close(nil, true) -- Disconnect: the console accepted this session; the keys stay queued
+			retry_or_fail(self, "the console did not open the input channel")
+		end)
 	elseif m.kind == "message" then
 		if m.is_fragment then
 			if m.need_ack then ack(self, m.seq) end

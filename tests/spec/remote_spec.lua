@@ -234,6 +234,26 @@ describe("remote session", function()
 		assert.equals(2, reqs)
 	end)
 
+	it("gives up on a session whose input channel never opens, with Disconnect, and retries once", function()
+		local env, r, c = setup()
+		local send = env.send
+		env.send = function(d)
+			if d.type == "StartChannelRequest" then -- acked, but the response is lost
+				d.t = env.t
+				c.sent[#c.sent + 1] = d
+				env.after(0.005, function() r:received(c.msg("Ack", { low_watermark = 0, processed_list = { d.seq }, rejected_list = {} })) end)
+				return
+			end
+			send(d)
+		end
+		r:press("DPadRight")
+		env.run(30)
+		assert.equals(2, c.connects)
+		assert.equals(2, #c.of("Disconnect"))
+		assert.equals("closed", r.state)
+		assert.truthy(c.statuses[#c.statuses]:find("did not open the input channel", 1, true))
+	end)
+
 	it("reconnects on the next key after an idle close", function()
 		local env, r, c = setup()
 		Remote.IDLE = 10
