@@ -21,7 +21,6 @@ local function subset(want, got, path)
 	end
 	return true
 end
-local function same_list(a, b) return #a == #b and subset(a, b) end
 local function assert_subset(want, got)
 	local ok, why = subset(want, got)
 	assert.is_true(ok, why)

@@ -1,0 +1,18 @@
+# Python lint for tools/ (docs/cicd-gitops-design.md). Run: ruff check tools; ruff format --check tools
+# Ported from corytron/c4-appletv-companion@4f065da ruff.toml.
+line-length = 120
+target-version = "py312"
+
+# The SmartGlass research tools and the fake console run in the Python 3.9 venv local/sgvenv
+# (and in CI's "fake" job on Python 3.9), because the reference library xbox-smartglass-core
+# 1.3.0 needs it: ruff checks their syntax against 3.9.
+per-file-target-version = { "tools/fake_xbox/*.py" = "py39", "tools/sg_*.py" = "py39", "tools/discover.py" = "py39" }
+
+[lint]
+select = ["E", "F", "W", "I", "B"]
+
+[lint.isort]
+# The reference library (`xbox.sg`, from xbox-smartglass-core) is installed only in
+# local/sgvenv and in CI's "fake" job, never by the checks: ruff sorts it as a
+# third-party import without it (docs/scaffold-design.md, section 4).
+known-third-party = ["xbox"]

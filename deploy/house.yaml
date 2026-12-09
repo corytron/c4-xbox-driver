@@ -1,0 +1,17 @@
+# Desired state of the house installation. This file is the source of truth;
+# a GitHub Deployment on the environment "house" is the observed state;
+# `tools/deploy.py status` compares them.
+# docs/cicd-gitops-design.md, section 6. Flat key: value lines only.
+# Ported from corytron/c4-appletv-companion@4f065da deploy/house.yaml.
+# release: none with build: none is the start state: no release of this driver
+# exists yet (the house runs a development build installed by hand before the
+# repository was set up), and with no install recorded nothing reports drift.
+# The pull request that installs the first release or prerelease sets both
+# (release: v1.0 or v1.0-beta.1, build: the build number its package carries,
+# which Composer shows as Driver Version); drivers: names the release's packages
+# without .c4z.
+environment: house
+release: none
+build: none
+drivers: xbox_series_x
+debug_mode: Off

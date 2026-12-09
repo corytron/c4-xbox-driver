@@ -1,18 +1,28 @@
-c4-xbox-driver: Series X Media Source (community), a Control4 driver for an Xbox Series X
+c4-xbox-driver: Series X Media Source (community), a Control4 driver for the
+Xbox Series X
 Copyright 2026 Cory Fair
 
 Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
-The SmartGlass protocol layer (src/xbox_series_x/xbox/sg.lua) was written by following
-xbox-smartglass-core-python by OpenXbox (https://github.com/OpenXbox/xbox-smartglass-core-python),
-Copyright (c) 2020 OpenXbox, MIT License. Its test vectors (tests/fixtures/sg_vectors.lua) are
-generated with that library by tools/sg_vectors.py, partly from the capture in its test data.
-No code from it is shipped in the driver.
+How the driver speaks SmartGlass (discovery, the anonymous session, its
+encryption and its messages) was learned by reading xbox-smartglass-core-python
+by OpenXbox (https://github.com/OpenXbox/xbox-smartglass-core-python,
+Copyright (c) 2020 OpenXbox, MIT License), including the capture of the
+official app in its test data, and by observing the author's own console. The
+protocol layer (src/xbox_series_x/xbox/sg.lua) is this project's own Lua
+written from that reading: no code of the library is copied into this project
+or shipped in the driver. The library runs only on the development machine and
+in one CI job, where it generates the test vectors in
+tests/fixtures/sg_vectors.lua (tools/sg_vectors.py) and drives the fake console
+in tools/fake_xbox/.
 
 The private keys in tests/fixtures/sg_vectors.lua, tools/sg_vectors.py and
-tools/controller_probe_sg.lua are fixed test keys for reproducible vectors. They are not used by
-the driver, which makes a fresh key pair for every connection.
+tools/controller_probe_sg.lua are fixed test keys for reproducible vectors.
+They are not used by the driver, which makes a fresh key pair for every
+connection.
 
-Xbox, Xbox Series X and Xbox Live are trademarks of the Microsoft group of companies. Control4,
-Composer and DriverWorks are trademarks of Snap One, LLC. This project is not affiliated with,
-endorsed by or supported by Microsoft or Snap One.
+Xbox, Xbox Series X and Xbox Live are trademarks of the Microsoft group of
+companies. These names are used only to say which device the driver works
+with. Control4, Composer and DriverWorks are trademarks of Snap One, LLC. This
+project is not affiliated with, endorsed by or supported by Microsoft or Snap
+One.

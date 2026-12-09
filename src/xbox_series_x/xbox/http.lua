@@ -35,7 +35,9 @@ function H.request(req, cb)
 	t:OnDone(function(_, responses, err_code, err_msg)
 		local ok, res = pcall(function()
 			if refused then return { ok = false, code = refused, err = "redirect refused (HTTP " .. refused .. ")" } end
-			if err_code ~= 0 then return { ok = false, err = "transfer failed (" .. tostring(err_code) .. "): " .. tostring(err_msg) } end
+			if err_code ~= 0 then
+				return { ok = false, err = "transfer failed (" .. tostring(err_code) .. "): " .. tostring(err_msg) }
+			end
 			local r = type(responses) == "table" and responses[#responses] or nil
 			if type(r) ~= "table" or type(r.code) ~= "number" then return { ok = false, err = "no response" } end
 			local body = type(r.body) == "string" and r.body or ""

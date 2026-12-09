@@ -6,7 +6,8 @@
 -- The logic lives in xbox/auth.lua (sign-in, tokens), xbox/power.lua (commands, rooms,
 -- read-back), xbox/presence.lua (awake/asleep on the LAN), xbox/monitor.lua (watching it all the
 -- time) and xbox/room.lua (the Apple TV companion's room logic: the driver's own room follows a
--- console woken or put to sleep by hand); this file wires them to Director. ~/projects/gpu-toolkit's xboxsim models the two
+-- console woken or put to sleep by hand); this file wires them to Director.
+-- ~/projects/gpu-toolkit's xboxsim models the two
 -- modules and runs them unchanged on its Lua side: change them together.
 
 local PROXY = 5001
@@ -38,6 +39,44 @@ local function log(level, fmt, ...)
 	print(string.format("[xbox %s] %s", level, ok and text or fmt))
 end
 
+-- Dev loop (docs/dev-loop.md), dev builds only. tools/build.sh writes common/build_kind.lua
+-- ("dev" or "release") into every package and ships common/devloop.lua in --dev builds alone;
+-- a release build never even looks for the module. Read afresh from the package: an answer
+-- cached in package.loaded could be an earlier install's. The specs have no build_kind (nil),
+-- and then the module is looked for like in a dev build. Hook ported from
+-- corytron/c4-appletv-companion@4f065da src/appletv_companion/driver.lua.
+local build_kind = (function()
+	package.loaded["common.build_kind"] = nil
+	local ok, kind = pcall(require, "common.build_kind")
+	return ok and (kind == "dev" or kind == "release") and kind or nil
+end)()
+local devloop = nil
+if build_kind ~= "release" then
+	local ok, module = pcall(require, "common.devloop")
+	if ok then
+		devloop = module
+	else
+		-- Absent is expected (a build without the loop); anything else is a real error. A missing
+		-- module reads "not found" under busted and "An unknown error occurred" on the controller.
+		local reason = tostring(module):lower()
+		if not (reason:find("not found", 1, true) or reason:find("unknown error", 1, true)) then
+			print("[xbox error] common.devloop failed to load: " .. tostring(module))
+		end
+	end
+end
+local late_init_done = false
+local function dev_server()
+	return ((Properties["Dev Server"] or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+if devloop and type(devloop.set_redactor) == "function" then
+	-- The loop ships log lines off the controller: no Xbox Live token (an XBL3.0 header, a JWT,
+	-- a refresh token) may leave in one.
+	devloop.set_redactor(function(line)
+		line = line:gsub("XBL3%.0 x=%S+", "XBL3.0 x=<redacted>")
+		return (line:gsub("[%w%-_%.%+/=]+", function(word) if #word >= 40 then return "<redacted>" end end))
+	end)
+end
+
 local function after(sec, fn)
 	local t = C4:SetTimer(math.max(1, math.floor(sec * 1000 + 0.5)), function()
 		local ok, err = pcall(fn)
@@ -48,7 +87,9 @@ end
 
 local store = {
 	get = function(k) local v = C4:PersistGetValue("xbox_" .. k, true) if v == "" then return nil end return v end,
-	set = function(k, v) if v == nil then C4:PersistDeleteValue("xbox_" .. k) else C4:PersistSetValue("xbox_" .. k, tostring(v), true) end end,
+	set = function(k, v)
+		if v == nil then C4:PersistDeleteValue("xbox_" .. k) else C4:PersistSetValue("xbox_" .. k, tostring(v), true) end
+	end,
 	del = function(k) C4:PersistDeleteValue("xbox_" .. k) end,
 }
 
@@ -266,6 +307,7 @@ end
 
 function OnDriverLateInit()
 	C4:UpdateProperty("Driver Version", C4:GetDriverConfigInfo("version"))
+	if build_kind == "dev" then C4:UpdateProperty("Driver Version", C4:GetDriverConfigInfo("version") .. "-dev") end
 	debug_on = prop("Debug Mode") == "On"
 	math.randomseed(os.time())
 	local ok, p = pcall(C4.GetProxyDevices, C4)
@@ -296,10 +338,10 @@ function OnDriverLateInit()
 		-- console slept at 21:16:55 and the property stayed On).
 		local shown = ({ awake = "On", asleep = "Asleep", lost = "Unknown" })[state]
 		if power and shown and shown ~= power.state then power.state = shown show() end
-		local ok, err = pcall(room.on_power, room, state, origin)
-		if not ok then log("error", "room: %s", tostring(err)) end
-		ok, err = pcall(remote.on_power, remote, state)
-		if not ok then log("error", "remote: %s", tostring(err)) end
+		local mok, merr = pcall(room.on_power, room, state, origin)
+		if not mok then log("error", "room: %s", tostring(merr)) end
+		mok, merr = pcall(remote.on_power, remote, state)
+		if not mok then log("error", "remote: %s", tostring(merr)) end
 	end)
 	-- Only a room's own commands: the Power On/Off actions act like a person at the console (an
 	-- action wake turns the room on to the Xbox; an action sleep turns a room on the Xbox off).
@@ -315,6 +357,9 @@ function OnDriverLateInit()
 	connect_udp()
 	power:read()
 	monitor:start()
+	-- Dev builds: the dev loop starts last, so a reload pushed through it sees a fully initialised driver.
+	late_init_done = true
+	if devloop and dev_server() ~= "" then devloop.start(dev_server()) end
 end
 
 function OnPropertyChanged(name)
@@ -324,6 +369,11 @@ function OnPropertyChanged(name)
 	elseif name == "IP Address" and power then connect_udp()
 	elseif ROOM_SETTINGS[name] and room then room_settings()
 	elseif (name == "Remote" or name == "Remote Idle Close (s)") and remote then remote_settings() end
+	-- Dev Server: host:port of tools/devserver.py; empty stops the loop. A value set before late init
+	-- waits for it (the loop starts last there).
+	if name == "Dev Server" and devloop then
+		if dev_server() == "" then devloop.stop() elseif late_init_done then devloop.start(dev_server()) end
+	end
 end
 
 local ACTIONS = {

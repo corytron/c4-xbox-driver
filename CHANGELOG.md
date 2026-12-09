@@ -1,0 +1,76 @@
+# Changelog
+
+Every release of the Series X Media Source driver for Control4
+(`xbox_series_x.c4z`), newest first, with what changed since the release
+before it, written for the people who install and use it. A version X.Y is
+the GitHub release tagged `vX.Y` and has its own name, which every build of
+it keeps; the release notes say what the name means. A version can be
+published as several builds: the build number is the commit count of the
+released commit and the Driver Version that Composer shows for the device,
+and a newer build of a version replaces the files of its release. Unreleased
+collects what the next release changes. Prereleases for testers
+(X.Y-beta.N), development builds and builds installed only for tests are not
+listed; what a prerelease brought is in the release that follows it.
+
+## Unreleased
+
+### Added
+- An Xbox Series X as a media source in its Control4 room: one device,
+  **Series X Media Source (community)**, with an HDMI output for picture and
+  sound, its own icon on Navigators, and a Documentation tab with the
+  owner's manual and this list of releases.
+- Awake or asleep from the console itself: the driver asks the console at
+  the typed **IP Address** over the local network (SmartGlass discovery,
+  UDP port 5050), every second while it is asleep and every 4 seconds while
+  it is awake, and shows **Power State** On, Asleep or Unknown. No cloud and
+  no sign-in are needed for it. A wake is seen within about 1 to 3 seconds;
+  a sleep needs two silent checks in a row, so a lost answer never reads as
+  asleep.
+- The room follows the console: waking the Xbox with its controller or its
+  power button turns its room on with the Xbox as the source, also from
+  another source unless **Switch From Another Source** is No; when the Xbox
+  goes to sleep while it is still the room's source, the room turns off
+  after **Room Off Delay (s)** (2 seconds by default). **Room Follows
+  Console** turns it on or off, and **Last Room Action** says what the
+  driver did and why. The first reading after a start is never acted on, a
+  person's Room Off is not undone for 20 seconds, and at most 6 automatic
+  room changes happen in 2 minutes.
+- A remote from Control4 over the local network: the Navigator's D-pad,
+  Select (A), Cancel (B), Menu (the Xbox button), Info (the three-line menu
+  button), Eject (the two-square View button), Page Up and Down (the
+  bumpers) and the colour row (red B, green A, yellow Y, blue X) go to the
+  console as controller buttons, and Play, Pause, Stop, skip, scan and
+  record as media commands to the app that is playing or in front. The
+  session to the console opens on the first button, needs no account and
+  no pairing, and closes after **Remote Idle Close (s)** without a button
+  (60 seconds by default) and when the console sleeps. **Remote** turns it
+  on or off; **Remote Status** shows Connecting, Connected, Idle or why it
+  closed.
+- Turning the console on and off from Control4 through Xbox Live, after a
+  one-time sign-in with your own Azure app's **Client ID** and **Start Xbox
+  Live Sign-in** (a code to type on a phone or computer; **Sign-in Code**,
+  **Sign-in URL**, **Sign-in Expires** and **Sign-in Status** show it).
+  Selecting the Xbox in a room wakes it; Room Off puts it to sleep, unless
+  another room still has it selected; an off is never sent to a console
+  that is already asleep or in a system update. The sign-in is kept on the
+  controller, renewed by itself, and ended with **Sign Out**.
+- Actions **Power On Console**, **Power Off Console** and **Read Console
+  State**; properties **Console Name**, **Consoles In Account** and **Last
+  Command**; events **Xbox Woke**, **Xbox Slept**, **Turned Room On** and
+  **Turned Room Off** for programming.
+
+### Known limits
+- Turning the console on and off needs the Xbox Live sign-in: the console
+  in Sleep mode does not answer the local wake packet, and nothing local
+  turns it off. Awake, asleep, room follow and the remote never need it.
+- The console must be in Sleep power mode with Remote features on; in
+  Energy-saving mode it cannot be woken from the network and reads as
+  asleep.
+- The media-player remote of the Control4 app has no Guide button, and its
+  button labels are Control4's own (Menu, Info, Eject) rather than the
+  Xbox's. After installing a new build, run File › Refresh Navigators.
+- Skip forward and back go the same way as play, pause and scan but were not
+  pressed separately on hardware.
+- Tested on one Xbox Series X with Control4 OS 3.4.3; the remote and the
+  sign-in need OS 3.4.1 or newer (the controller's lua-openssl). Other
+  consoles and OS 4.x have not been tried.

@@ -231,6 +231,15 @@
 				</items>
 				<default>Off</default>
 			</property>
+			<!-- DEV-ONLY BEGIN: tools/build.sh strips this block from release
+				 builds (docs/dev-loop.md); development builds keep it. -->
+			<property>
+				<name>Dev Server</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>false</readonly>
+			</property>
+			<!-- DEV-ONLY END -->
 		</properties>
 		<actions>
 			<action>

@@ -1,3 +1,12 @@
+# Ported from corytron/c4-appletv-companion@4f065da .gitignore.
 build/
+*.c4z
+luacov.*.out
+.DS_Store
 __pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+**/devkey.lua
+# Private notes, captures, the SmartGlass venv (local/sgvenv) and Xbox Live tokens: never tracked.
 local/

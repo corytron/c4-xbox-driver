@@ -1,0 +1,91 @@
+# Ported from corytron/c4-appletv-companion@4f065da .github/ISSUE_TEMPLATE/bug_report.yml.
+name: Bug report
+description: The Series X Media Source driver does something wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Before you paste anything, **replace your LAN addresses
+        (the console's, the controller's) and the console's identifiers with
+        placeholders**, for example `10.0.2.160` for the console, `10.0.2.10` for the
+        controller and `FD00112233445566` for its Live ID, and **never paste a sign-in
+        code, a token, your Azure app's client id or your Microsoft account**. Room names
+        may stay as "Room A", "Room B". If you think you have found a security problem, do
+        not open an issue: see `SECURITY.md`.
+
+        The versions and settings asked below are enough: the form needs no address or
+        identifier. The driver's manual (the Documentation tab of the Series X Media
+        Source device) says what its properties show and what to do about them. Testing a
+        prerelease? Use the Beta feedback form instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did (the controller's Xbox button, the console's power button, a Navigator or remote button, a keypad, programming, a Composer action, ...) and what the driver, the room and the console did. Steps to reproduce if you have them, and whether the console was awake or asleep at the time.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: c4-os
+    attributes:
+      label: Control4 OS version
+      description: The controller's OS version as Composer Pro reports it.
+      placeholder: "3.4.3"
+    validations:
+      required: true
+  - type: input
+    id: composer
+    attributes:
+      label: Composer Pro version
+      placeholder: "3.4.2"
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Driver build number
+      description: The **Driver Version** property of the Series X Media Source device (an integer; the Releases page says which release it belongs to).
+      placeholder: "59"
+    validations:
+      required: true
+  - type: input
+    id: console-model
+    attributes:
+      label: Console model and OS version
+      description: The model (Series X, Series S, One X, ...) and the OS version in the console's Settings › System › Console info; "unknown" for what you cannot see.
+      placeholder: "Xbox Series X, 10.0.26100.xxxx"
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: How the console is set up
+      description: Ethernet or Wi-Fi; its power mode (Sleep or Energy-saving, Settings › General › Power options); Remote features on or off (Settings › Devices & connections › Remote features) and who may connect; what its HDMI output feeds (a TV, an AV receiver); whether the driver is signed in to Xbox Live. Model names are enough, no addresses.
+      placeholder: "Ethernet; Sleep; Remote features on, any device; AV receiver (model) → TV; signed in"
+    validations:
+      required: true
+  - type: textarea
+    id: properties
+    attributes:
+      label: What the device shows
+      description: The texts of **Power State**, **Remote Status**, **Last Command**, **Last Room Action** and **Sign-in Status** as they read when the problem happened, copied as they are; replace an address or Live ID among them with its placeholder.
+      render: text
+  - type: textarea
+    id: lua-output
+    attributes:
+      label: Lua output
+      description: Set **Debug Mode** to On on the device (Properties tab, then the row's Set button), reproduce the problem, paste the relevant lines of the device's Lua tab in Composer, and set Debug Mode back to Off. Addresses and identifiers replaced; no codes or tokens.
+      render: text
+  - type: checkboxes
+    id: private-data
+    attributes:
+      label: Private data
+      options:
+        - label: I replaced LAN addresses and the console's Live ID with placeholders and did not paste a sign-in code, a token, a client id or my Microsoft account.
+          required: true
