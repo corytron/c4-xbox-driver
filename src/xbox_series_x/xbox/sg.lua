@@ -349,6 +349,29 @@ DEC.Gamepad = function(s, p)
 	return b
 end
 
+-- Media commands (packet/message.py media_command, enum.py MediaControlCommand). A command goes to
+-- one title: the app that plays the media (MediaState's title_id) or the focused title.
+sg.MEDIA = { Play = 0x2, Pause = 0x4, PlayPauseToggle = 0x8, Stop = 0x10, Record = 0x20,
+	NextTrack = 0x40, PreviousTrack = 0x80, FastForward = 0x100, Rewind = 0x200, ChannelUp = 0x400,
+	ChannelDown = 0x800, Back = 0x1000, View = 0x2000, Menu = 0x4000 }
+ENC.MediaCommand = function(b)
+	return u64(b.request_id or 0) .. u32(b.title_id) .. u32(b.command)
+end
+DEC.MediaCommand = function(s, p)
+	local b = {}
+	b.request_id, p = rbytes(s, p, 8)
+	b.title_id, p = r32(s, p)
+	b.command, p = r32(s, p)
+	return b
+end
+-- Only the title is read; the rest of MediaState (strings, times, metadata) is not used.
+ENC.MediaState = function(b) return u32(b.title_id) end
+DEC.MediaState = function(s, p)
+	local b = {}
+	b.title_id, p = r32(s, p)
+	return b
+end
+
 -- A fragment carries a slice of the original message's payload (message.py `fragment`).
 local function enc_fragment(b)
 	if type(b.data) ~= "string" then error("bad fragment data", 0) end

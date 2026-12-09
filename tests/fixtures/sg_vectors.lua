@@ -830,9 +830,60 @@ return {
 			hex = "d00d002200000075000000000000001f8f0a0000000000000000169badd694204aeb29a874ac51a1280461ef75382deca2db86458d7382a229c0a02b887ef4c404f5f108d9dd5c8bdddf7b19102f8eeff091ed1e388032134a1c404a63707c33dc0a4b5ab30784277660",
 		},
 		{
+			name = "media pause",
+			m = {
+				seq = 168,
+				src = 31,
+				tgt = 0,
+				channel = "\000\000\000\000\000\000\000\149",
+				need_ack = true,
+				type = "MediaCommand",
+				body = {
+					request_id = "\000\000\000\000\000\000\000\001",
+					title_id = 1826276761,
+					command = 4,
+				},
+			},
+			hex = "d00d0010000000a8000000000000001faf010000000000000095c250326e24003748a1b0bbb98b86ce4e2489db61bf613d3bfbcf3858e1026a02a69f5124a5125a35588c46e5d1d5aff7",
+		},
+		{
+			name = "media next",
+			m = {
+				seq = 169,
+				src = 31,
+				tgt = 0,
+				channel = "\000\000\000\000\000\000\000\149",
+				need_ack = true,
+				type = "MediaCommand",
+				body = {
+					request_id = "\000\000\000\000\000\000\000\007",
+					title_id = 4294967295,
+					command = 64,
+				},
+			},
+			hex = "d00d0010000000a9000000000000001faf01000000000000009506e333fde86f953c8abf1e60ebfd196d24ab7a56d9d24f44313533458c8acc7de4ac7fc247b02c116e9e8f1229639db0",
+		},
+		{
+			name = "media rewind",
+			m = {
+				seq = 170,
+				src = 31,
+				tgt = 0,
+				channel = "\000\000\000\000\000\000\000\149",
+				need_ack = true,
+				type = "MediaCommand",
+				body = {
+					request_id = "\000\000\001\000\000\000\000\000",
+					title_id = 1,
+					command = 512,
+				},
+			},
+			hex = "d00d0010000000aa000000000000001faf010000000000000095d68c5d53c8d5e36022dbf5cc3f794a426f87306f0523549208a4fd39e3b1f3e7a3457991772ea720e252014bee6dadd0",
+		},
+		{
 			name = "disconnect poweroff",
 			m = {
-				seq = 218,
+				seq = 221,
 				src = 31,
 				tgt = 0,
 				channel = "\000\000\000\000\000\000\000\000",
@@ -843,12 +894,12 @@ return {
 					error_code = 0,
 				},
 			},
-			hex = "d00d0008000000da000000000000001f802a00000000000000009200f786a1dd5419eeaaae18e93b78907c79c5effa8638636372764535d42fd2441db4ec486373f07314fc1ccce3ed25",
+			hex = "d00d0008000000dd000000000000001f802a000000000000000049498584d8cae2156c163c4911510ad142c8a028c1b958b23c3ae0514ac114e7bd2b0c185c25300e8c1ea1ba434ef295",
 		},
 		{
 			name = "disconnect appclose",
 			m = {
-				seq = 219,
+				seq = 222,
 				src = 31,
 				tgt = 0,
 				channel = "\000\000\000\000\000\000\000\000",
@@ -859,12 +910,12 @@ return {
 					error_code = 5,
 				},
 			},
-			hex = "d00d0008000000db000000000000001f802a00000000000000009eefcd25e82737b4ec2f6b3b0e8314849540d80d5cf6fd82531182abcb51e337df090639acb234820ddcb0c9fda29d28",
+			hex = "d00d0008000000de000000000000001f802a00000000000000007f8cac6b2c0a1e63fd7afff5e1b8f491ef2f1db3d6cd2e00164408d9e380425068557ba7cf576a3c5ad1a29fe6931d1d",
 		},
 		{
 			name = "disconnect big err",
 			m = {
-				seq = 220,
+				seq = 223,
 				src = 31,
 				tgt = 0,
 				channel = "\000\000\000\000\000\000\000\000",
@@ -875,7 +926,7 @@ return {
 					error_code = 2147500037,
 				},
 			},
-			hex = "d00d0008000000dc000000000000001f802a0000000000000000900d90425f9254996953b8a00f6bc5f44e51df36df80faf9f1adc7ef8ecf1c6b6f57924a8d0ba183fc22533e0eda6327",
+			hex = "d00d0008000000df000000000000001f802a00000000000000005873b5dd55b0b8ffb8c98298a099edc99702aae19ae86461b813fdc44769ac33970ddb2495fa18abc5e6bf7e55d111b7",
 		},
 		{
 			name = "consolestatus whole",

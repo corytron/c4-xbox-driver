@@ -41,7 +41,7 @@ local function after(sec, fn)
 	return function() tm.dead = true end
 end
 
-local discovery, awake, sent_pads = nil, false, 0
+local discovery, awake, sent_pads, sent_media = nil, false, 0, 0
 local remote
 remote = Remote.new({
 	now = now, after = after, ready = function() return true end,
@@ -64,6 +64,9 @@ sg.encode = function(ctx, m)
 	if m.type == "Gamepad" then
 		sent_pads = sent_pads + 1
 		say("gamepad %s", m.body.buttons == 0 and "Clear" or tostring(m.body.buttons))
+	elseif m.type == "MediaCommand" then
+		sent_media = sent_media + 1
+		say("media %d to title %08x", m.body.command, m.body.title_id)
 	end
 	return encode(ctx, m)
 end
@@ -115,17 +118,19 @@ for _ = 1, 3 do
 end
 if not discovery then say("no discovery reply: console asleep or unreachable") os.exit(1) end
 
-local list = {}
+-- A name in sg.MEDIA (Play, Pause, NextTrack...) is a media command, anything else a button.
+local list, n_media = {}, 0
 for k in keys:gmatch("[^,]+") do list[#list + 1] = k end
 for i, k in ipairs(list) do
 	say("press %s", k)
-	remote:press(k)
+	if sg.MEDIA[k] then n_media = n_media + 1 remote:media(k) else remote:press(k) end
 	if i < #list then run_until(function() return false end, gap) end
 end
 run_until(function() return remote.state == "ready" and #remote.queue == 0 and not remote.pressing end, 15)
 run_until(function() return false end, hold)
 remote:close("done", true)
 run_until(function() return false end, 0.3)
-local ok = sent_pads == 2 * #list
-say("done: %d of %d gamepad messages sent", sent_pads, 2 * #list)
+local want = 2 * (#list - n_media)
+local ok = sent_pads == want and sent_media == n_media
+say("done: %d of %d gamepad messages sent, %d of %d media commands", sent_pads, want, sent_media, n_media)
 os.exit(ok and 0 or 1)

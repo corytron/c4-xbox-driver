@@ -150,16 +150,21 @@ end
 -- START_x is a held key's press and STOP_x its release: the Xbox gets one press for the pair.
 local KEYS = {
 	UP = "DPadUp", DOWN = "DPadDown", LEFT = "DPadLeft", RIGHT = "DPadRight",
-	-- MENU and INFO swapped from the library's names: on this console the iPhone's Menu sent as
-	-- "Menu" (bit 4) acted as View (two squares) and Info as "View" (bit 8) acted as Menu (three
-	-- lines) (owner, 2026-12-09, build 56). Menu now opens the three-line menu.
-	ENTER = "PadA", CANCEL = "PadB", BACK = "PadB", GUIDE = "Nexu", MENU = "View", INFO = "Menu",
+	-- The iPhone media-player remote's top row (owner, 2026-12-09): Menu is the Xbox button,
+	-- Cancel is B, Info the three-line menu, Eject the two-square View. On this console the
+	-- library's "Menu" code (4) acts as the two squares and its "View" code (8) as the three
+	-- lines (build 56, owner watching), so the names below look crossed.
+	ENTER = "PadA", CANCEL = "PadB", BACK = "PadB", GUIDE = "Nexu", MENU = "Nexu", INFO = "View",
+	EJECT = "Menu",
 	PAGE_UP = "LeftShoulder", PAGE_DOWN = "RightShoulder",
-	-- The media-player remote on the owner's iPhone has no Guide button and an Eject the Xbox
-	-- cannot use, so Eject is the Xbox button. Its colour row maps to the controller's face
-	-- buttons by colour: red B, green A, yellow Y, blue X (screenshot, 2026-12-09).
-	EJECT = "Nexu",
+	-- The colour row is the controller's face buttons by colour: red B, green A, yellow Y, blue X.
 	PROGRAM_A = "PadB", PROGRAM_B = "PadA", PROGRAM_C = "PadY", PROGRAM_D = "PadX",
+}
+
+-- The remote's transport buttons, as SmartGlass media commands to the playing app (remote.lua).
+local MEDIA = {
+	PLAY = "Play", PAUSE = "Pause", PLAYPAUSE = "PlayPauseToggle", STOP = "Stop", RECORD = "Record",
+	SKIP_FWD = "NextTrack", SKIP_REV = "PreviousTrack", SCAN_FWD = "FastForward", SCAN_REV = "Rewind",
 }
 
 local keepalive_cancel
@@ -346,9 +351,11 @@ function ReceivedFromProxy(idBinding, strCommand, tParams)
 	elseif strCommand == "OFF" then
 		power:proxy_off()
 	else
-		local key = KEYS[strCommand] or KEYS[(strCommand:match("^START_(.+)$") or "")]
-		if key and remote_on and remote then
-			local ok, err = pcall(remote.press, remote, key)
+		local base = strCommand:match("^START_(.+)$") or strCommand
+		local key, media = KEYS[strCommand] or KEYS[base], MEDIA[strCommand] or MEDIA[base]
+		if (key or media) and remote_on and remote then
+			log("debug", "proxy command %s -> %s", strCommand, key or media)
+			local ok, err = pcall(key and remote.press or remote.media, remote, key or media)
 			if not ok then log("error", "remote: %s", tostring(err)) end
 		elseif not strCommand:match("^STOP_") then
 			log("debug", "proxy command %s not used", strCommand)

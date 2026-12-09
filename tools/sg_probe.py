@@ -257,9 +257,14 @@ async def main():
 		elif a.mode == "hold":
 			await asyncio.sleep(a.wait)  # session held open, no input: for traces of heartbeats and status
 		elif a.mode == "media":
-			await asyncio.sleep(1)
-			print("media state:", c.media_state)
-			title = c.title_id or 0
+			for _ in range(40):  # the console sends MediaState ~2 s after the channels open
+				if c.media_state:
+					break
+				await asyncio.sleep(0.1)
+			ms = c.media_state
+			print("media state:", ms)
+			focused = [t.title_id for t in c.console_status.active_titles if t.disposition.has_focus]
+			title = (ms.title_id if ms else 0) or (focused[0] if focused else 0)
 			await c.media_command(title, MediaControlCommand[a.what])
 			print(f"media {a.what} sent to title {title:#x}")
 		await asyncio.sleep(1)

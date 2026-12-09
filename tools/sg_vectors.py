@@ -131,7 +131,7 @@ def cs_body(pp):
 
 
 KNOWN = {"Ack", "LocalJoin", "StartChannelRequest", "StartChannelResponse", "ConsoleStatus",
-	"Gamepad", "Disconnect"}
+	"Gamepad", "Disconnect", "MediaCommand"}
 
 
 # --- Group 1: the capture ---------------------------------------------------------------------
@@ -236,6 +236,15 @@ def group_encode(crypto):
 			{"timestamp": u64(ts), "buttons": btn, "left_trigger": f(lt), "right_trigger": f(rt),
 			 "left_thumbstick_x": f(lx), "left_thumbstick_y": f(ly), "right_thumbstick_x": f(rx),
 			 "right_thumbstick_y": f(ry)}))
+
+	# MediaCommand on the SystemMedia channel (Pause to Plex's title paused it, 2026-12-09)
+	from xbox.sg.enum import MediaControlCommand as MCC
+	media_ch = (149).to_bytes(8, "big")
+	for nm, rid, title, cmd in (("media pause", 1, 0x6cdac599, MCC.Pause), ("media next", 7, 0xFFFFFFFF, MCC.NextTrack),
+			("media rewind", 2**40, 1, MCC.Rewind)):
+		pm = factory.media_command(rid, title, cmd, None)
+		out.append(finish(crypto, pm, nm, 150 + len(out), 31, 0, media_ch, "MediaCommand",
+			{"request_id": u64(rid), "title_id": title, "command": cmd.value}))
 
 	for nm, reason, err in (("disconnect poweroff", 2, 0), ("disconnect appclose", 4, 5), ("disconnect big err", 0, 0x80004005)):
 		out.append(finish(crypto, factory.disconnect(reason, err), nm, 200 + len(out), 31, 0, core,

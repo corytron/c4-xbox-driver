@@ -19,7 +19,10 @@
 --      last discovery reply, or nil), random(n), log(level, fmt, ...), status(text) (optional:
 --      what the driver shows as "Remote Status").
 -- The driver calls received(bytes) with every SmartGlass datagram that is not a discovery reply,
--- on_power(state) with each presence result, and press(name) for each key.
+-- on_power(state) with each presence result, press(name) for each key, and media(name) for each
+-- transport command (sg.MEDIA: Play, Pause, NextTrack...). A media command goes on the SystemMedia
+-- channel to the title that plays the media (the console's MediaState) or else the focused title
+-- (ConsoleStatus): Pause to Plex's focused title paused it (owner watching, 2026-12-09 13:00).
 local R = {}
 R.__index = R
 
@@ -161,7 +164,8 @@ attempt = function(self)
 	cancel_all(self)
 	self.ctx, self.state, self.attempt = ctx, "connecting", self.attempt + 1
 	self.participant, self.tx_seq, self.rx_contig, self.rx_seen, self.pending = nil, 0, 0, {}, {}
-	self.channels, self.requests = {}, {}
+	self.channels, self.requests, self.frags = {}, {}, {}
+	self.focus_title, self.media_title, self.media_req = nil, nil, 0
 	self.last_rx = self.env.now()
 	-- The timer first, so a failing send can never leave a connect without its timeout.
 	timer(self, "connect", R.CONNECT_WAIT, function()
@@ -196,12 +200,32 @@ local function idle_timer(self)
 	end)
 end
 
-local function pump(self)
+local pump
+
+-- One transport command, acked like the reference client; no title known yet: logged and dropped.
+local function media_cmd(self, name)
+	local title = self.media_title or self.focus_title
+	if not title then
+		log(self, "info", "%s dropped: no app in focus on the console", name)
+	else
+		self.media_req = self.media_req + 1
+		send_msg(self, "MediaCommand", { request_id = self.media_req, title_id = title,
+			command = self.sg.MEDIA[name] }, { channel = self.channels.SystemMedia, need_ack = true })
+		log(self, "debug", "media %s to title %08x", name, title)
+	end
+	timer(self, "gap", R.KEY_GAP, function()
+		self.pressing = false
+		pump(self)
+	end)
+end
+
+pump = function(self)
 	if self.state ~= "ready" or self.pressing or #self.queue == 0 then return end
 	local name = table.remove(self.queue, 1)
 	self.pressing = true
-	pad(self, self.sg.BUTTONS[name])
 	idle_timer(self)
+	if type(name) == "table" then return media_cmd(self, name.media) end
+	pad(self, self.sg.BUTTONS[name])
 	timer(self, "hold", R.HOLD, function()
 		pad(self, self.sg.BUTTONS.Clear)
 		timer(self, "gap", R.KEY_GAP, function()
@@ -211,11 +235,7 @@ local function pump(self)
 	end)
 end
 
-function R:press(name)
-	if not self.sg.BUTTONS[name] or name == "Clear" then
-		log(self, "warn", "unknown key %s", tostring(name))
-		return false
-	end
+local function enqueue(self, item, name)
 	if not self.env.awake() then
 		log(self, "info", "%s ignored: the console is asleep", name)
 		return false
@@ -224,9 +244,25 @@ function R:press(name)
 		log(self, "info", "%s dropped: %d keys already waiting", name, R.QUEUE_MAX)
 		return false
 	end
-	self.queue[#self.queue + 1] = name
+	self.queue[#self.queue + 1] = item
 	if self.state == "closed" then self:open() else pump(self) end
 	return true
+end
+
+function R:press(name)
+	if not self.sg.BUTTONS[name] or name == "Clear" then
+		log(self, "warn", "unknown key %s", tostring(name))
+		return false
+	end
+	return enqueue(self, name, name)
+end
+
+function R:media(name)
+	if not self.sg.MEDIA[name] then
+		log(self, "warn", "unknown media command %s", tostring(name))
+		return false
+	end
+	return enqueue(self, { media = name }, name)
 end
 
 local function heartbeat(self)
@@ -284,6 +320,15 @@ local function on_message(self, m)
 			log(self, "warn", "channel %s refused (result %s)", name, tostring(m.body.result))
 			if name == "SystemInput" then self:close("the console refused the input channel", true) end
 		end
+	elseif t == "ConsoleStatus" then
+		self.focus_title = nil
+		for _, ti in ipairs(m.body.active_titles or {}) do
+			if ti.has_focus then self.focus_title = ti.title_id end
+		end
+	elseif t == "MediaState" then
+		self.media_title = m.body.title_id ~= 0 and m.body.title_id or nil
+	elseif t == "MediaControllerRemoved" then
+		self.media_title = nil
 	elseif t == "Disconnect" then
 		log(self, "info", "the console closed the session (reason %s)", tostring(m.body.reason))
 		self:close("closed by the console", false)
@@ -317,7 +362,10 @@ function R:received(data)
 		if m.is_fragment then
 			if m.need_ack then ack(self, m.seq) end
 			note_rx(self, m.seq)
-			return -- only ConsoleStatus comes in fragments, and the remote does not read it
+			-- ConsoleStatus comes in fragments when many titles are active: the focused title is in it
+			local whole = self.sg.reassemble(self.frags, m)
+			if whole then whole.need_ack = false on_message(self, whole) end
+			return
 		end
 		on_message(self, m)
 	end

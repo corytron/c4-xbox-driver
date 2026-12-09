@@ -79,3 +79,15 @@ def test_first_key_survives_the_consoles_input_warmup():
 		assert applied(srv) == ["DPadLeft"], out
 		assert [e["buttons"] for e in kinds(srv, "dropped")] == ["DPadRight"], out
 
+
+def test_media_command_reaches_the_focused_title_on_the_media_channel():
+	# The fake's ConsoleStatus has title 714681658 in focus; Pause and NextTrack go to it, acked,
+	# in order with a key around them.
+	with fake() as srv:
+		code, out = lua_remote(srv.port, "DPadRight,Pause,NextTrack")
+		assert code == 0, out
+		media = kinds(srv, "media")
+		assert [m["command"] for m in media] == ["Pause", "NextTrack"], out
+		assert all(m["title_id"] == 714681658 and m["on_media_channel"] for m in media), out
+		assert applied(srv) == ["DPadRight"], out
+

@@ -261,6 +261,13 @@ class FakeXbox:
 			self._start_channel(s, msg)
 		elif mtype == MessageType.Gamepad:
 			self._gamepad(s, h.channel_id, msg.protected_payload.buttons)
+		elif mtype == MessageType.MediaCommand:
+			p = msg.protected_payload
+			cmd = p.command.name if hasattr(p.command, "name") else str(p.command)
+			on_media = s.channels.get("SystemMedia") == h.channel_id
+			self.event("media", session=s.n, command=cmd, title_id=p.title_id, request_id=p.request_id,
+				on_media_channel=on_media)
+			self.log("session %d: MEDIA %s to title %08x%s" % (s.n, cmd, p.title_id, "" if on_media else " (WRONG CHANNEL)"))
 		elif mtype == MessageType.Disconnect:
 			self._disconnect(s, msg.protected_payload.reason)
 		else:

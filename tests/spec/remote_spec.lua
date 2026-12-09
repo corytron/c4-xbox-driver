@@ -14,6 +14,7 @@ local function stub_sg()
 		SERVICES = { SystemInput = "u-in", SystemMedia = "u-media", SystemText = "u-text",
 			SystemInputTVRemote = "u-tv", SystemBroadcast = "u-broadcast" },
 		ANDROID_JOIN = { device_type = 8 },
+		MEDIA = { Play = 2, Pause = 4, NextTrack = 64 },
 		crypto_new = function(pub) assert(#pub == 65) return { pub = pub } end,
 		connect_request = function(ctx, uuid, num, iv) return { { connect_request = true, uuid = uuid, num = num } } end,
 		encode = function(ctx, m) return m end,
@@ -25,6 +26,7 @@ local function setup(opts)
 	opts = opts or {}
 	local env = fake.new()
 	local c = { sent = {}, pads = {}, connects = 0, awake = true, silent = opts.silent, mute_acks = opts.mute_acks,
+		focus = opts.focus,
 		rx_seq = 0, statuses = {} }
 	env.ready = function() return true end
 	env.awake = function() return c.awake end
@@ -50,6 +52,11 @@ local function setup(opts)
 		end
 		if d.need_ack and not c.mute_acks then
 			reply(c.msg("Ack", { low_watermark = 0, processed_list = { d.seq }, rejected_list = {} }))
+		end
+		if d.type == "LocalJoin" and c.focus then
+			-- as the console: ConsoleStatus right after the join (the capture, and 2026-12-09 live)
+			reply(c.msg("ConsoleStatus", { active_titles = { { title_id = 0x1111, has_focus = false },
+				{ title_id = c.focus, has_focus = true } } }, true))
 		end
 		if d.type == "StartChannelRequest" then
 			reply(c.msg("StartChannelResponse", { channel_request_id = d.body.channel_request_id,
@@ -286,5 +293,68 @@ describe("remote session", function()
 		env.run(1)
 		assert.equals(2, c.connects)
 		assert.equals(1024, c.pads[#c.pads - 1].buttons)
+	end)
+	describe("media commands", function()
+		it("sends a transport command on the SystemMedia channel to the focused title, acked", function()
+			local env, r, c = setup({ focus = 0x6cdac599 })
+			assert.is_true(r:media("Pause"))
+			env.run(1)
+			local mc = c.of("MediaCommand")
+			assert.equals(1, #mc)
+			assert.equals(0x6cdac599, mc[1].body.title_id)
+			assert.equals(4, mc[1].body.command)
+			assert.equals(149, mc[1].channel) -- SystemMedia, the second channel opened
+			assert.is_true(mc[1].need_ack)
+			r:media("Play")
+			env.run(0.2)
+			mc = c.of("MediaCommand")
+			assert.equals(2, #mc)
+			assert.is_true(mc[2].body.request_id > mc[1].body.request_id)
+			assert.equals(0, #c.pads)
+		end)
+
+		it("prefers the title in MediaState, and falls back to the focus when that app goes away", function()
+			local env, r, c = setup({ focus = 0xAAAA })
+			r:press("DPadRight")
+			env.run(1)
+			r:received(c.msg("MediaState", { title_id = 0xBBBB }, true))
+			r:media("Pause")
+			env.run(0.2)
+			assert.equals(0xBBBB, c.of("MediaCommand")[1].body.title_id)
+			r:received(c.msg("MediaControllerRemoved", { raw = "" }, true))
+			r:media("Play")
+			env.run(0.2)
+			assert.equals(0xAAAA, c.of("MediaCommand")[2].body.title_id)
+		end)
+
+		it("drops a media command when no app has focus, and the keys after it still go", function()
+			local env, r, c = setup()
+			r:media("Pause")
+			r:press("DPadRight")
+			env.run(1)
+			assert.equals(0, #c.of("MediaCommand"))
+			assert.equals(2, #c.pads)
+		end)
+
+		it("keeps keys and media commands in the order pressed", function()
+			local env, r, c = setup({ focus = 0x42 })
+			r:press("DPadRight")
+			r:media("Pause")
+			r:press("DPadLeft")
+			env.run(2)
+			local order = {}
+			for _, d in ipairs(c.sent) do
+				if d.type == "MediaCommand" then order[#order + 1] = "media"
+				elseif d.type == "Gamepad" and d.body.buttons ~= 0 then order[#order + 1] = d.body.buttons end
+			end
+			assert.same({ 2048, "media", 1024 }, order)
+		end)
+
+		it("refuses an unknown media command and sends nothing", function()
+			local env, r, c = setup({ focus = 0x42 })
+			assert.is_false(r:media("Eject"))
+			env.run(1)
+			assert.equals(0, #c.sent)
+		end)
 	end)
 end)
