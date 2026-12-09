@@ -20,6 +20,8 @@ local hold, gap = 3, 1.5
 for i = 1, #arg do
 	if arg[i] == "--hold" then hold = tonumber(arg[i + 1]) end
 	if arg[i] == "--gap" then gap = tonumber(arg[i + 1]) end
+	if arg[i] == "--settle" then Remote.SETTLE = tonumber(arg[i + 1]) end
+	if arg[i] == "--input-only-ready" then Remote.ALL_CHANNELS = false end
 end
 assert(host and keys, "usage: sg_lua_remote.lua HOST [PORT] KEY[,KEY...] [--hold S] [--gap S]")
 

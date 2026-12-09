@@ -68,7 +68,29 @@ local function setup(opts)
 end
 
 describe("remote session", function()
-	before_each(function() Remote.IDLE = 60 end)
+	-- Most specs check the session without the console's settle delay; one spec covers it.
+	before_each(function() Remote.IDLE = 60 Remote.SETTLE = 0 end)
+	after_each(function() Remote.SETTLE = 1 end)
+
+	it("waits for all four channels and then SETTLE before the first key (the console drops a sooner one)", function()
+		local env, r, c = setup()
+		Remote.SETTLE = 1
+		r:press("DPadRight")
+		env.run(0.9)
+		assert.equals(0, #c.pads)
+		assert.equals("settling", r.state)
+		env.run(0.5)
+		assert.equals(2, #c.pads)
+		local last_scr = 0
+		for _, d in ipairs(c.of("StartChannelRequest")) do last_scr = math.max(last_scr, d.t) end
+		assert.is_true(c.pads[1].t - last_scr >= 1 - 1e-6)
+		-- later keys in the same session go at once
+		local t = env.t
+		r:press("DPadLeft")
+		env.run(0.05)
+		assert.equals(3, #c.pads)
+		assert.near(t, c.pads[3].t, 1e-6)
+	end)
 
 	it("ignores keys while the console is asleep, and sends nothing", function()
 		local env, r, c = setup()

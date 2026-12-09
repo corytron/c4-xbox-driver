@@ -36,6 +36,11 @@ R.IDLE = 60           -- s without a key before we close
 R.HOLD = 0.1          -- s between the button and Clear (core-node, the C# CLI)
 R.KEY_GAP = 0.05      -- s after Clear before the next queued key
 R.QUEUE_MAX = 10
+R.ALL_CHANNELS = true -- ready only when all four channels are open (a key sent the moment the
+                      -- input channel opened was dropped by the console, 2026-12-08 20:51:57)
+R.SETTLE = 1          -- s from the last channel opening to the first key. The console sends
+                      -- nothing in between, but drops a key sent sooner: 0 and 0.3 s lost the
+                      -- first key every time, 1 s delivered it (owner watching, 20:51-20:54).
 R.DISCONNECT_APPCLOSE = 4
 
 -- The official app's channel order (the reference capture): input first, so keys can start as soon
@@ -262,13 +267,18 @@ local function on_message(self, m)
 		local name = self.requests[m.body.channel_request_id]
 		if name and m.body.result == 0 then
 			self.channels[name] = m.body.target_channel_id
-			if name == "SystemInput" and self.state == "joining" then
+			local all = true
+			for _, n in ipairs(R.SERVICES) do if not self.channels[n] then all = false end end
+			if self.state == "joining" and self.channels.SystemInput and (all or not R.ALL_CHANNELS) then
 				if self.timers.join then self.timers.join() self.timers.join = nil end
-				self.state = "ready"
-				log(self, "info", "ready in %.2f s", self.env.now() - self.opened_at)
-				status(self, "Connected")
-				idle_timer(self)
-				pump(self)
+				self.state = "settling"
+				timer(self, "settle", R.SETTLE, function()
+					self.state = "ready"
+					log(self, "info", "ready in %.2f s", self.env.now() - self.opened_at)
+					status(self, "Connected")
+					idle_timer(self)
+					pump(self)
+				end)
 			end
 		elseif name then
 			log(self, "warn", "channel %s refused (result %s)", name, tostring(m.body.result))
