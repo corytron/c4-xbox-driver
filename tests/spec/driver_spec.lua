@@ -81,4 +81,41 @@ describe("driver glue", function()
 		package.loaded["xbox.monitor"] = real_monitor
 		assert(ok, err)
 	end)
+	it("knows the room's source at start, so a sleep turns a room already on the Xbox off", function()
+		local cmds, timers, report = {}, {}, nil
+		_G.Properties = { ["Client ID"] = "", ["Live ID"] = "FD00112233445566", ["Debug Mode"] = "Off",
+			["Room Follows Console"] = "On", ["Switch From Another Source"] = "Yes", ["Room Off Delay (s)"] = "2" }
+		_G.C4 = setmetatable({
+			UpdateProperty = function(_, k, v) Properties[k] = v end,
+			GetDriverConfigInfo = function() return "9" end,
+			GetProxyDevices = function() return 501 end,
+			RoomGetId = function() return 7 end,
+			SetTimer = function(_, ms, fn) local t = { ms = ms, fn = fn, Cancel = function(self) self.dead = true end }
+				timers[#timers + 1] = t return t end,
+			PersistGetValue = function() end,
+			GetDevicesByC4iName = function() return {} end,
+			GetDeviceVariable = function(_, d, v) if d == 7 and v == 1000 then return "501" end if d == 7 and v == 1010 then return "1" end end,
+			SendToDevice = function(_, d, cmd) cmds[#cmds + 1] = d .. " " .. cmd end,
+		}, { __index = function() return function() end end })
+		local real_monitor = package.loaded["xbox.monitor"]
+		package.loaded["xbox.monitor"] = { new = function(_, _, cb) report = cb
+			return { start = function() end, stop = function() end, result = function() end } end }
+		local real_print = print
+		_G.print = function() end
+		local ok, err = pcall(function()
+			dofile("src/xbox_series_x/driver.lua")
+			OnDriverLateInit()
+			report("awake", "push")
+			report("asleep", "push")
+			for _ = 1, 3 do
+				local now = {}
+				for k, t in ipairs(timers) do now[k] = t end
+				for _, t in ipairs(now) do if not t.dead and t.ms <= 5000 then t.dead = true t.fn() end end
+			end
+			assert.same({ "7 ROOM_OFF" }, cmds)
+		end)
+		_G.print = real_print
+		package.loaded["xbox.monitor"] = real_monitor
+		assert(ok, err)
+	end)
 end)
