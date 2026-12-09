@@ -199,6 +199,28 @@
 				<default></default>
 			</property>
 			<property>
+				<name>Remote</name>
+				<type>LIST</type>
+				<items>
+					<item>On</item>
+					<item>Off</item>
+				</items>
+				<default>On</default>
+			</property>
+			<property>
+				<name>Remote Idle Close (s)</name>
+				<type>RANGED_INTEGER</type>
+				<minimum>10</minimum>
+				<maximum>600</maximum>
+				<default>60</default>
+			</property>
+			<property>
+				<name>Remote Status</name>
+				<type>STRING</type>
+				<readonly>true</readonly>
+				<default></default>
+			</property>
+			<property>
 				<name>Debug Mode</name>
 				<type>LIST</type>
 				<items>

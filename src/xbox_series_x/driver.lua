@@ -23,9 +23,11 @@ local Power = require("xbox.power")
 local Presence = require("xbox.presence")
 local Monitor = require("xbox.monitor")
 local Room = require("xbox.room")
+local Remote = require("xbox.remote")
 
 local debug_on = false
-local auth, power, presence, monitor, room
+local auth, power, presence, monitor, room, remote
+local last_discovery -- the console's last discovery reply: its certificate holds the session key
 local proxy_id, own_room
 local udp_online, udp_address = false, nil
 local first_online = true
@@ -115,9 +117,40 @@ function OnConnectionStatusChanged(idBinding, nPort, strStatus)
 	end
 end
 
+-- One UDP link carries both discovery (presence) and the remote's session, as the reference client
+-- uses one socket: route by the first two bytes (0xDD01 discovery reply; 0xCC01 ConnectResponse
+-- and 0xD00D messages belong to the session).
 function ReceivedFromNetwork(idBinding, nPort, strData)
-	if idBinding == UDP and presence then presence:received(strData) end
+	if idBinding ~= UDP or type(strData) ~= "string" or #strData < 2 then return end
+	local b1, b2 = strData:byte(1, 2)
+	if b1 == 0xDD and b2 == 0x01 then
+		last_discovery = strData
+		if presence then presence:received(strData) end
+	elseif remote and ((b1 == 0xCC and b2 == 0x01) or (b1 == 0xD0 and b2 == 0x0D)) then
+		local ok, err = pcall(remote.received, remote, strData)
+		if not ok then log("error", "remote: %s", tostring(err)) end
+	end
 end
+
+-- The console's session key, from the certificate in its last discovery reply (cached per reply).
+local sg_mod, parsed_from, parsed_key
+local function console_pubkey()
+	if not last_discovery then return nil end
+	if parsed_from ~= last_discovery then
+		sg_mod = sg_mod or require("xbox.sg")
+		local d = sg_mod.parse_discovery(last_discovery)
+		parsed_from, parsed_key = last_discovery, d and d.pubkey
+	end
+	return parsed_key
+end
+
+-- Navigator / remote keys (the room's navigation set, API "Exit Navigation") to gamepad buttons.
+-- START_x is a held key's press and STOP_x its release: the Xbox gets one press for the pair.
+local KEYS = {
+	UP = "DPadUp", DOWN = "DPadDown", LEFT = "DPadLeft", RIGHT = "DPadRight",
+	ENTER = "PadA", CANCEL = "PadB", BACK = "PadB", GUIDE = "Nexu", MENU = "Menu", INFO = "View",
+	PAGE_UP = "LeftShoulder", PAGE_DOWN = "RightShoulder",
+}
 
 local keepalive_cancel
 local function keepalive()
@@ -202,6 +235,15 @@ local room_timers = {
 	cancel = function(h) if h then h() end end,
 }
 
+local remote_on = true
+local function remote_settings()
+	remote_on = prop("Remote") ~= "Off"
+	local idle = tonumber(prop("Remote Idle Close (s)"))
+	if idle and idle >= 10 then Remote.IDLE = idle end
+	if not remote_on and remote then remote:close("turned off", true) end
+	if not remote_on then C4:UpdateProperty("Remote Status", "Off") end
+end
+
 function OnDriverInit()
 	pcall(C4.AddVariable, C4, "POWER_STATE", "UNKNOWN", "STRING", true, false)
 	pcall(C4.AddVariable, C4, "AWAKE", "0", "BOOL", true, false)
@@ -229,7 +271,15 @@ function OnDriverLateInit()
 		log = { debug = function(...) log("debug", ...) end, info = function(...) log("info", ...) end,
 			warn = function(...) log("warn", ...) end } })
 	room_settings()
-	monitor = Monitor.new(env, presence, function(state, origin) room:on_power(state, origin) end)
+	remote = Remote.new({ now = os.time, after = after, send = env.send, ready = env.ready, log = log,
+		awake = function() return presence.state == "awake" end, pubkey = console_pubkey,
+		random = function(n) return require("openssl").random(n) end,
+		status = function(text) C4:UpdateProperty("Remote Status", text) end })
+	remote_settings()
+	monitor = Monitor.new(env, presence, function(state, origin)
+		room:on_power(state, origin)
+		remote:on_power(state)
+	end)
 	-- Only a room's own commands: the Power On/Off actions act like a person at the console (an
 	-- action wake turns the room on to the Xbox; an action sleep turns a room on the Xbox off).
 	env.sent = function(kind, origin)
@@ -251,7 +301,8 @@ function OnPropertyChanged(name)
 	elseif name == "Client ID" and auth then auth:set_client((prop(name):gsub("%s", "")))
 	elseif name == "Live ID" and power then power.name = nil power:read()
 	elseif name == "IP Address" and power then connect_udp()
-	elseif ROOM_SETTINGS[name] and room then room_settings() end
+	elseif ROOM_SETTINGS[name] and room then room_settings()
+	elseif (name == "Remote" or name == "Remote Idle Close (s)") and remote then remote_settings() end
 end
 
 local ACTIONS = {
@@ -278,5 +329,13 @@ function ReceivedFromProxy(idBinding, strCommand, tParams)
 		power:proxy_on()
 	elseif strCommand == "OFF" then
 		power:proxy_off()
+	else
+		local key = KEYS[strCommand] or KEYS[(strCommand:match("^START_(.+)$") or "")]
+		if key and remote_on then
+			local ok, err = pcall(remote.press, remote, key)
+			if not ok then log("error", "remote: %s", tostring(err)) end
+		elseif not strCommand:match("^STOP_") then
+			log("debug", "proxy command %s not used", strCommand)
+		end
 	end
 end
