@@ -98,5 +98,5 @@ Estimate: 2–3 agents of about 40 tool calls each (about 0.5M tokens), plus inl
 
 - **0b** [verified 19:56:17]: Windows LocalJoin with the four channels; Right, Left, Right moved live (owner). So the channel set alone was the fix.
 - **0c** [verified 19:56:44-49]: Xbox button, Down, Down, B: the Guide opened, the highlight moved down twice, and B closed it, live (owner). Connect 0.07 s.
-- **0a** controller crypto probe (`tools/controller_probe_sg.lua`; all PASS on the dev VM): sent to the Composer peer, result pending.
+- **0a** [verified 19:57:13, house controller, the driver's device Lua tab, via the Composer peer]: `tools/controller_probe_sg.lua` all PASS. That covers SHA-512, HMAC-SHA256, AES-128-CBC without padding both ways, the zero-IV block, P-256 PEM and raw-point import, **P-256 ECDH derive matching Python**, own public key export, and random. A fresh P-256 keygen plus derive both ways took **8.6 ms** CPU. lua-openssl 0.8.5; `jit` reads nil in the driver's Lua tab (the Apple TV probe saw LuaJIT 2.1 through its dev loop). **The pure-Lua P-256 fallback (§3) is not needed.**
 
