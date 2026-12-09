@@ -22,12 +22,14 @@ local http = require("xbox.http")
 local Auth = require("xbox.auth")
 local Power = require("xbox.power")
 local Presence = require("xbox.presence")
+local Finder = require("xbox.finder")
+local Follow = require("xbox.follow")
 local Monitor = require("xbox.monitor")
 local Room = require("xbox.room")
 local Remote = require("xbox.remote")
 
 local debug_on = false
-local auth, power, presence, monitor, room, remote
+local auth, power, presence, monitor, room, remote, finder, follow
 local last_discovery -- the console's last discovery reply: its certificate holds the session key
 local proxy_id, own_room
 local udp_online, udp_address = false, nil
@@ -149,6 +151,7 @@ local function connect_udp()
 end
 
 function OnConnectionStatusChanged(idBinding, nPort, strStatus)
+	if finder and finder:status(idBinding, strStatus) then return end
 	if idBinding ~= UDP then return end
 	udp_online = strStatus == "ONLINE"
 	log("debug", "udp %s", tostring(strStatus))
@@ -162,6 +165,7 @@ end
 -- uses one socket: route by the first two bytes (0xDD01 discovery reply; 0xCC01 ConnectResponse
 -- and 0xD00D messages belong to the session).
 function ReceivedFromNetwork(idBinding, nPort, strData)
+	if finder and finder:received(idBinding, strData) then return end
 	if idBinding ~= UDP or type(strData) ~= "string" or #strData < 2 then return end
 	local b1, b2 = strData:byte(1, 2)
 	if b1 == 0xDD and b2 == 0x01 then
@@ -343,6 +347,24 @@ function OnDriverLateInit()
 		mok, merr = pcall(remote.on_power, remote, state)
 		if not mok then log("error", "remote: %s", tostring(merr)) end
 	end)
+	-- Finding the console and following its address (docs/discovery-design.md, #17).
+	finder = Finder.new({ now = os.time, after = after, log = log, net = {
+		create = function(b, address) C4:CreateNetworkConnection(b, address) end,
+		connect = function(b, port) C4:NetConnect(b, port, "UDP") end,
+		send = function(b, port, data) C4:SendToNetwork(b, port, data) end,
+		disconnect = function(b, port) C4:NetDisconnect(b, port) end } })
+	follow = Follow.new({ now = os.time, after = after, log = log, live_id = live_id, ip = ip_address,
+		set_live_id = function(id)
+			C4:UpdateProperty("Live ID", id) -- UpdateProperty does not call OnPropertyChanged: do its part
+			if power then power.name = nil power:read() end
+		end,
+		set_ip = function(ip)
+			C4:UpdateProperty("IP Address", ip)
+			connect_udp()
+		end,
+		status = function(text) C4:UpdateProperty("Console Search", text) end,
+		moved = function() if monitor then monitor:moved() end end }, finder)
+	monitor.follow = follow
 	-- Only a room's own commands: the Power On/Off actions act like a person at the console (an
 	-- action wake turns the room on to the Xbox; an action sleep turns a room on the Xbox off).
 	env.sent = function(kind, origin)
@@ -357,6 +379,7 @@ function OnDriverLateInit()
 	connect_udp()
 	power:read()
 	monitor:start()
+	follow:start()
 	-- Dev builds: the dev loop starts last, so a reload pushed through it sees a fully initialised driver.
 	late_init_done = true
 	if devloop and dev_server() ~= "" then devloop.start(dev_server()) end

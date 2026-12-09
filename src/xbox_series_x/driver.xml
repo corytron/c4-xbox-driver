@@ -195,6 +195,12 @@
 				<default>2</default>
 			</property>
 			<property>
+				<name>Console Search</name>
+				<type>STRING</type>
+				<readonly>true</readonly>
+				<default></default>
+			</property>
+			<property>
 				<name>Last Room Action</name>
 				<type>STRING</type>
 				<readonly>true</readonly>
