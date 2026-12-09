@@ -11,7 +11,7 @@
 # which Composer shows as Driver Version); drivers: names the release's packages
 # without .c4z.
 environment: house
-release: v1.0-beta.1
-build: 69
+release: v1.0-beta.2
+build: 71
 drivers: xbox_series_x
 debug_mode: Off
