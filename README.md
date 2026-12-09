@@ -106,8 +106,8 @@ The [manual](docs/driver-manual.md), "What you need", has the details.
   it.
 - On the console, **Remote features** enabled (Settings › Devices &
   connections › Remote features).
-- The console's **Live ID**, 16 characters (the manual says where to find
-  it).
+- The console's **Live ID**, 16 characters starting with F: on the console,
+  Settings › System › Console info, the line **XBOX network device ID**.
 - Only for power on and off from Control4: internet access from the
   controller, the Microsoft account that owns the console, and an Azure app
   registration of your own (free; the manual has the steps).
