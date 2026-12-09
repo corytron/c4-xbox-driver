@@ -65,6 +65,9 @@ listed; what a prerelease brought is in the release that follows it.
   Sign-in Status "Sign-in needed (done handler: ... value expected)",
   because every Xbox Live answer without a Retry-After header was taken
   for an error.
+- The manual and README say where the console shows its Live ID: Settings ›
+  System › Console info, the line "XBOX network device ID". The earlier
+  path (network settings) does not show it.
 
 ### Known limits
 - Turning the console on and off needs the Xbox Live sign-in: the console

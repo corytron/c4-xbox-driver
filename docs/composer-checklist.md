@@ -101,8 +101,8 @@ second console or a tester.
    - **Open.**
 5. Set **IP Address** to the console's address (a fixed address, reserved
    in the router; placeholder `10.0.2.160`) and **Live ID** to the
-   console's Live ID (Settings > General > Network settings > Advanced
-   settings on the console, or `tools/discover.py`; placeholder
+   console's Live ID (on the console, Settings > System > Console info,
+   the line "XBOX network device ID"; or `tools/discover.py`; placeholder
    `FD00112233445566`). Expect **Power State** to read On or Asleep within
    a few seconds, and Console Name to stay empty until the cloud sign-in is
    done.
