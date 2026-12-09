@@ -55,6 +55,9 @@ content is this driver's own and much shorter, since the room logic
 | P2 | **Secrets in properties and logs** | A property is readable by anyone who can print the driver's properties. | Tokens are persisted as encrypted driver data; no token, key or `XBL3.0` header goes in a property, an action parameter or a log line. | PD 2.3, 2.4, 4 |
 | P3 | **Persistence across an update in place** | Persisted data survives an update. | The sign-in is kept; deleting and re-adding the device loses it, so the update is always in place. | PD 5 case 14; [`composer-remote.md`](composer-remote.md) rule 20 |
 | P4 | **Timer and event rate** | Director skips timers when it falls behind and runs at most four `C4:url` transfers at once. | One probe set at a time, cloud reads only after a command, at start and on request. | PD 11, 3.5; [`dev-loop.md`](dev-loop.md) |
+| C-net1 | **Multicast or broadcast not passed (VLANs, Wi-Fi isolation, IGMP snooping)** | The searches get no answer. | A typed IP Address keeps working as before; Console Search says no console answered. | [DD 4](discovery-design.md) |
+| C-net2 | **OS 3.x gives no sender address** | `ReceivedFromNetwork` carries the data only. | Addresses come from the SSDP LOCATION header, then a unicast check of that address. | [DD 4](discovery-design.md) |
+| C-net3 | **Controller with two interfaces** | **[assumed]** multicast and broadcast leave by the default interface. | Not handled; a typed IP Address still works. | [DD 4](discovery-design.md) |
 
 ## 4. Security notes
 

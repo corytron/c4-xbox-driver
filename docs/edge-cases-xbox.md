@@ -28,6 +28,13 @@ content is this driver's own.
 | A8 | **Off when already asleep, on when already awake** | Nothing to do. | An off is skipped when discovery says asleep; a wake is always allowed. | PD 5 case 11 |
 | A9 | **Console moved or replaced** | The saved address misses; a replaced console has another Live ID. | The address and Live ID are properties the dealer sets; a different Live ID answering reads Unknown and no room action is taken; nothing is rewritten silently. | PD 5 cases 7 to 9, 11 |
 | A10 | **Two consoles in one account** | The cloud list returns both. | Match strictly on Live ID, one driver device per console; never "the first in the list". | PD 5 case 9 |
+| A11 | **Moved while asleep, woken by hand** | A new DHCP lease: the stored address is silent; the console answers broadcast discovery from its new address. | The 15 s broadcast check hears its Live ID, then `locate` (SSDP, then a unicast check) finds the address; the room turns on up to about 18 s late, once. | [DD 4](discovery-design.md) |
+| A12 | **Moved while awake (lease change, router restart)** | The stored address goes silent while the console is on. | Before a sleep is reported, a broadcast check: the Live ID answering elsewhere means a move, not a sleep, so no room off; the new address is adopted and the monitor keeps its state through the reconnection. | [DD 4](discovery-design.md) |
+| A13 | **Old address taken by another console** | Another console answers at the stored address with another Live ID. | "mismatch": a search at once; another Live ID is never adopted. | [DD 4](discovery-design.md) |
+| A14 | **Old address taken by another device** | Nothing answers SmartGlass at the address. | Reads as asleep until the console wakes and is found (A11). | [DD 4](discovery-design.md) |
+| A15 | **Two consoles in the house** | Both answer broadcast and SSDP. | Each driver device keeps its own Live ID; with Live ID empty and two answering, nothing is filled and Console Search lists both. | [DD 4](discovery-design.md) |
+| A16 | **Console in Energy saving** | Silent to every search. | As A1; found once it is on. | [DD 4](discovery-design.md) |
+| A17 | **Spoofed discovery answers** | Anyone on the LAN can answer discovery. | An answer moves the address only to one where a unicast discovery names the stored Live ID; the remote's session key is still taken only from a reply naming it. A LAN attacker can already do more by answering unicast. | [DD 4](discovery-design.md) |
 
 ## B. Xbox Live sign-in (cloud power)
 

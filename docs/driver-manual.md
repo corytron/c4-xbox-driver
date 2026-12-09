@@ -16,18 +16,17 @@ Shows an Xbox Series X as a media source in your Control4 room, reads from the c
 
 ## What you need
 
-- An Xbox Series X on the same network as the controller, with a **fixed address** (reserve one for it in your router).
+- An Xbox Series X on the same network as the controller. No fixed address is needed: the driver finds the console and follows it when the router gives it a new address.
 - On the console, **Settings > General > Power options > Power mode: Sleep** (not Energy saving). In Energy saving the console does not listen on the network at all, so the room cannot follow it and nothing can wake it.
 - On the console, **Settings > Devices & connections > Remote features: Enable remote features**.
-- The console's **Live ID** (see below).
 - Only for power on and off from Control4: internet access, the Microsoft account that owns the console, and your own Azure app registration. Registering is free, but most Hotmail and Outlook.com accounts first need a free Azure account, whose signup asks for a credit card to verify you (it is not charged). See Xbox Live sign-in.
 
 ## Setup
 
 1. Add the driver to the room the Xbox feeds (Items > Search: Series X Media Source). Connect its **HDMI Out** and **HDMI Audio Out** connections to the receiver or display input the Xbox is plugged into, and bind its Xbox Series X media connection as the room's media source.
-2. Type the console's address into **IP Address**.
-3. Type the console's **Live ID** (16 characters) into **Live ID**. On the console it is **Settings > System > Console info**, the line **XBOX network device ID** (16 characters, starting with F). Not the Console ID or the Global device ID on the same screen.
-4. Within a few seconds **Power State** shows On (console awake) or Asleep. If it stays Unknown, check the address and the Live ID: Unknown also means another console answered at that address.
+2. Turn the console on. Within a few seconds the driver finds it and fills **Live ID** and **IP Address** itself; **Console Search** says what it found. While the console sleeps the driver searches again every minute.
+3. If the house has more than one Xbox, Console Search lists them and fills nothing: type this room's console's **Live ID** (16 characters) into **Live ID**. On the console it is **Settings > System > Console info**, the line **XBOX network device ID** (starting with F; not the Console ID or the Global device ID on the same screen). The driver then finds that console's address.
+4. **Power State** shows On (console awake) or Asleep. If it stays Unknown, see Troubleshooting.
 5. Choose File > Refresh Navigators so that Navigators show the console and its remote.
 6. Optional: set up Xbox Live sign-in for power control (below).
 
@@ -37,8 +36,9 @@ Shows an Xbox Series X as a media source in your Control4 room, reads from the c
 | --- | --- |
 | Driver Version | The build number; a development build ends in -dev. Read-only. |
 | Client ID | The Application (client) ID of your own Azure app, needed only for Xbox Live sign-in. |
-| Live ID | The console's 16-character Live ID. The driver ignores any console that answers with another one. |
-| IP Address | The console's fixed address on your network. |
+| Live ID | The console's 16-character Live ID. Filled by the driver when exactly one console answers its search; you can type it. The driver ignores any console that answers with another one and never changes a Live ID once set. |
+| IP Address | The console's address. Filled and kept up to date by the driver: when the console turns up at another address with the same Live ID, the driver moves to it. You can type it. |
+| Console Search | What the last search for the console found, with its time. Read-only. |
 | Console Name | The console's name from your Microsoft account, once signed in. Read-only. |
 | Power State | On, Asleep or Unknown, read from the console itself. Read-only. |
 | Last Command | What the last power command did, including failures: sign-in needed, Remote features off, cloud unreachable. Read-only. |
@@ -139,7 +139,7 @@ The sign-in is stored encrypted on the controller and survives updates and resta
 
 | What you see | What to check |
 | --- | --- |
-| Power State stays Unknown | IP Address and Live ID; the console on the same network; a router reservation. Unknown also means a different console answered at that address. |
+| Power State stays Unknown | Read **Console Search**. "No console answered" with the console on: the network does not pass broadcast or multicast between the controller and the console (separate VLANs, Wi-Fi client isolation); put them on the same network, or type IP Address (then reserve that address in your router). Unknown also means a different console answered at that address. |
 | Power State says Asleep while the console is on | The console is in Energy saving, unplugged or off the network. Set the power mode to Sleep. |
 | The room does not follow the console | Room Follows Console is On; the room the driver is in is the one you expect; Last Room Action says why it did nothing. A wake within 20 seconds of a person turning the room off is ignored on purpose. |
 | Navigator buttons do nothing | Remote is On; Power State is On (nothing is sent to a sleeping console); Remote Status; the first key takes about a second. |
