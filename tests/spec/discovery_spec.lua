@@ -88,7 +88,21 @@ describe("finder", function()
 		env.run(10)
 		assert.equal(1, #got)
 		assert.same({ ip = "10.0.2.160", live_id = ID, name = "XBOX" }, got[1])
-		assert.is_truthy(f.not_console["10.0.2.50"])
+		assert.equal(1, f.not_console["10.0.2.50"].strikes)
+		assert.is_nil(f.not_console["10.0.2.50"].till)
+		f:locate(function() end)
+		env.run(10)
+		assert.is_truthy(f.not_console["10.0.2.50"].till)
+	end)
+	it("survives one lost broadcast", function()
+		local env = fake.new()
+		local f = lan(env, { ["10.0.2.160"] = { id = ID, name = "XBOX", awake = true } })
+		local send, n = env.net.send, 0
+		env.net.send = function(...) n = n + 1 if n > 1 then return send(...) end end
+		local got
+		f:where(function(list) got = list end)
+		env.run(3)
+		assert.equal(1, #got)
 	end)
 	it("finds nothing when every console sleeps", function()
 		local env = fake.new()
@@ -185,6 +199,13 @@ describe("follow", function()
 		fw:confirm(function(e) elsewhere = e end)
 		env.run(6)
 		assert.is_false(elsewhere)
+	end)
+	it("retries soon after a lookup that missed the console", function()
+		local props = { live_id = ID, ip = "10.0.2.160" }
+		local n = 0
+		local fw, env = follower(props, none, function() n = n + 1 return {} end)
+		for _ = 1, 12 do fw:find("test") env.run(1) end
+		assert.equal(2, n)
 	end)
 	it("checks for a move at most every MOVED_CHECK s", function()
 		local props = { live_id = ID, ip = "10.0.2.160" }

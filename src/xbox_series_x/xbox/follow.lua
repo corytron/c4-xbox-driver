@@ -28,6 +28,7 @@ Fw.__index = Fw
 Fw.IDLE_SEARCH = 60
 Fw.MOVED_CHECK = 15
 Fw.FIND_GAP = 30
+Fw.RETRY_GAP = 5 -- after a lookup that did not find the stored Live ID (simulation, #17)
 
 function Fw.new(env, finder)
 	return setmetatable({ env = env, finder = finder, last_check = nil, last_find = nil }, Fw)
@@ -82,12 +83,16 @@ end
 
 function Fw:find(why)
 	local now = self.env.now()
-	if self.finding or (self.last_find and now - self.last_find < Fw.FIND_GAP) then return end
+	local gap = self.last_found and Fw.FIND_GAP or Fw.RETRY_GAP
+	if self.finding or (self.last_find and now - self.last_find < gap) then return end
 	self.finding, self.last_find = true, now
 	self.env.log("debug", "follow: looking for the console's address (%s)", why)
 	self.finder:locate(function(list)
 		self.finding = false
 		if self.stopped then return end
+		local want = self.env.live_id()
+		self.last_found = false
+		for _, c in ipairs(list) do if not want or c.live_id == want then self.last_found = true end end
 		self:apply(list)
 	end)
 end

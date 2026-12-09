@@ -35,7 +35,9 @@ F.BROADCAST_WAIT = 1
 F.SSDP_WAIT = 2
 F.CONNECT_WAIT = 1.5
 F.PROBE_GAP = 0.5
-F.PROBE_TRIES = 2
+F.PROBE_TRIES = 3
+F.BROADCAST_TRIES = 3 -- one lost datagram must not read as "asleep everywhere" (simulation, #17)
+F.NOT_CONSOLE_STRIKES = 2 -- searches in a row without a SmartGlass answer before an address is skipped
 F.MAX_CANDIDATES = 16
 F.NOT_CONSOLE_TTL = 600
 F.ST = "urn:dial-multiscreen-org:service:dial:1"
@@ -181,7 +183,11 @@ local function start_where(self, job)
 			return finish(self, job, {})
 		end
 		job.collecting = true
-		self:send(F.PROBE, Presence.request())
+		for k = 0, F.BROADCAST_TRIES - 1 do
+			self.env.after(k * F.BROADCAST_WAIT / F.BROADCAST_TRIES, function()
+				if job.collecting then self:send(F.PROBE, Presence.request()) end
+			end)
+		end
 		self.env.after(F.BROADCAST_WAIT, function()
 			job.collecting = false
 			finish(self, job, job.found)
@@ -193,7 +199,8 @@ function F:where(done) enqueue(self, "where", done, start_where) end
 
 local function probe_candidates(self, job, i)
 	local now = self.env.now()
-	while job.candidates[i] and (self.not_console[job.candidates[i]] or 0) > now do i = i + 1 end
+	local function skipped(ip) local nc = self.not_console[ip] return nc and (nc.till or 0) > now end
+	while job.candidates[i] and skipped(job.candidates[i]) do i = i + 1 end
 	local ip = job.candidates[i]
 	if not ip then
 		job.probing = nil
@@ -205,11 +212,17 @@ local function probe_candidates(self, job, i)
 		if not ok then return probe_candidates(self, job, i + 1) end
 		local function try()
 			if p.answer then
+				self.not_console[ip] = nil
 				job.answers[#job.answers + 1] = p.answer
 				return probe_candidates(self, job, i + 1)
 			end
 			if p.tries >= F.PROBE_TRIES then
-				self.not_console[ip] = self.env.now() + F.NOT_CONSOLE_TTL
+				-- Skipped only after NOT_CONSOLE_STRIKES searches in a row: lost probes to a console that
+				-- just moved must not hide it for NOT_CONSOLE_TTL s (simulation, #17).
+				local nc = self.not_console[ip] or { strikes = 0 }
+				nc.strikes = nc.strikes + 1
+				if nc.strikes >= F.NOT_CONSOLE_STRIKES then nc.till = self.env.now() + F.NOT_CONSOLE_TTL end
+				self.not_console[ip] = nc
 				return probe_candidates(self, job, i + 1)
 			end
 			p.tries = p.tries + 1
