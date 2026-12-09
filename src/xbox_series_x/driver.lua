@@ -155,6 +155,11 @@ local KEYS = {
 	-- lines) (owner, 2026-12-09, build 56). Menu now opens the three-line menu.
 	ENTER = "PadA", CANCEL = "PadB", BACK = "PadB", GUIDE = "Nexu", MENU = "View", INFO = "Menu",
 	PAGE_UP = "LeftShoulder", PAGE_DOWN = "RightShoulder",
+	-- The media-player remote on the owner's iPhone has no Guide button and an Eject the Xbox
+	-- cannot use, so Eject is the Xbox button. Its colour row maps to the controller's face
+	-- buttons by colour: red B, green A, yellow Y, blue X (screenshot, 2026-12-09).
+	EJECT = "Nexu",
+	PROGRAM_A = "PadB", PROGRAM_B = "PadA", PROGRAM_C = "PadY", PROGRAM_D = "PadX",
 }
 
 local keepalive_cancel
