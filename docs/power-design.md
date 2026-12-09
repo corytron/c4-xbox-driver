@@ -307,3 +307,13 @@ Driver rules (local remote):
 
 Not yet isolated: whether the LocalJoin v44 fields matter. The working sessions used them, but the earlier failures with them all had SystemBroadcast open.
 
+
+### 13d. First key after connecting needs about 1 s (2026-12-08, 20:51-20:54) [verified]
+
+These were the driver's own Lua (`tools/sg_lua_remote.lua`: presence's discovery, `sg.lua`, `remote.lua`) against the real console, owner watching. Right and Left were sent in one session, the first key sent as soon as the session was ready:
+- input channel open, no wait (twice): only Left moved;
+- all four channels open, no wait: only Left;
+- all four channels plus 0.3 s (twice): only Left;
+- all four channels plus 1 s (twice): Right and Left both moved.
+
+The console sends nothing between the channel responses and our first key (Python trace), so there is no message to wait for. `remote.lua` therefore waits for all four channels plus `SETTLE` = 1 s. Later keys in the same session go out at once. xbox-smartglass-core-python has no such wait either; its remote tools are driven by a person typing, so the first key always came seconds later. The fake console models this with `--input-warmup`, and xboxremote counts it as `too_soon`.
