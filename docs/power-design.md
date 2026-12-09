@@ -261,7 +261,7 @@ Owner (2026-12-08), the most important use: pick up the controller and press the
 - **Driver:** the own room (`C4:RoomGetId`) only; listeners on its variables 1000, 1010, 1026, 1027, 1030; properties Room Follows Console (On), Switch From Another Source (Yes), Room Off Delay (s) (2), Last Room Action; events Xbox Woke, Xbox Slept, Turned Room On, Turned Room Off; variables POWER_STATE, AWAKE. Specs: 36.
 - **Open before installing:** does the console answer discovery during its overnight update wakes in Sleep mode? If it does, the room would come on at night. An overnight log (`local/night-probe.log`, `local/night-signals.log`, from 2026-12-08 17:56 for 16 h) answers it. The Power On Console action is not Control4's wake to room.lua, so it turns the room on to the Xbox too.
 
-## 13. Media remote over the LAN (2026-12-08): works with acked input
+## 13. Media remote over the LAN (2026-12-08): works live without the SystemBroadcast channel
 
 Owner direction: media controls (Navigator/remote keys to the Xbox) only over the local network, cloud at most a last resort, else abandon them. Research: `docs/research/remote-control.md` (cloud `Shell/InjectKey`, `Media`, `Audio`: not used), `docs/research/smartglass-session.md` (local SmartGlass session lifecycle across implementations).
 
@@ -290,4 +290,20 @@ Console restarted at about 19:08; from then on every connect sent a single Conne
 - Next suspects, not yet tested: (1) open only the SystemInput channel; the library and C# also open SystemBroadcast (game streaming), SystemMedia, SystemText and TVRemote. Probe option `SG_CHANNELS=SystemInput`. (2) Whether the console's own setting ("Remote features" / "Xbox app connectivity") or a game-streaming state holds the session.
 - A ConnectRequest from the stopped input-only test (about 19:25:10) may have opened one more session on the console with no Disconnect.
 - **Reference capture (owner pointed at xbox-smartglass-core-python, 19:30):** the repo (archived June 2021; PyPI 1.3.0 equals its final code) ships `tests/data/sg_capture.pcap`, the official Android SmartGlass app connecting (LocalJoin ClientType Android, version 160916000), decryptable with the test shared secret (`tools/sg_pcapdec.py`). That app opens SystemInput, SystemMedia, SystemText and SystemInputTVRemote, and **never SystemBroadcast**; the library and C# open all five. Its gamepad test packet is timestamp 0 with need_ack 0. Its Acks carry low_watermark = acked seq - 1; ours carry the acked seq. Next test: the official channel set (`SG_CHANNELS=SystemInput,SystemMedia,SystemText,SystemInputTVRemote`).
+
+### 13c. Root cause: the SystemBroadcast channel (2026-12-08, 19:33-19:35) [verified]
+
+Owner watched the screen. Both sessions were anonymous (NotPaired) and opened only the official app's four channels (SystemInput, SystemMedia, SystemText, SystemInputTVRemote; `SG_CHANNELS`). Gamepad messages had timestamp 0 and need_ack 0, with LocalJoin v44.
+- 19:33:43: connect in 0.03 s; a single Right **moved live**. Held 30 s, then Disconnect at about 19:34:17.
+- 19:34:52: reconnect in **0.03 s** (no stall); Right, Left, Right at 19:34:54, :55 and :57 **moved live, as sent**.
+
+Every earlier session also opened SystemBroadcast (game streaming), as xbox-smartglass-core 1.3 and xbox-smartglass-csharp both do. With it open, the console held all input until it tore the session down about 1-2 min after it closed, and it answered no new ConnectRequest until then. Without it, input is live and Disconnect is honoured at once.
+
+Driver rules (local remote):
+1. Open only SystemInput, SystemMedia, SystemText and SystemInputTVRemote; **never SystemBroadcast**.
+2. Send one ConnectRequest per connect and wait; never resend it blindly. The library's retry loop never ends.
+3. Send Disconnect (AppClose) when closing; keep one session with 3 s heartbeats while the remote is in use.
+4. Gamepad: send the button state, then Clear about 100 ms later, with timestamp 0 and no need_ack (as the official capture). An anonymous session is enough; no token is needed.
+
+Not yet isolated: whether the LocalJoin v44 fields matter. The working sessions used them, but the earlier failures with them all had SystemBroadcast open.
 
