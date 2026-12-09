@@ -330,7 +330,9 @@ off. Everything else stays on your network and works without it.
    appear.
 3. On a phone or computer, open the URL, type the code and sign in with the
    Microsoft account that owns the console (the console must have Remote
-   features on).
+   features on). **Then accept the "Allow this app to access your info?"
+   page.** Without that, nothing happens: Sign-in Status stays *Waiting for
+   code* with no error until the code expires.
 4. **Sign-in Status** reads *Signed in as* your gamertag, **Console Name**
    fills in, and **Consoles In Account** lists the Live IDs of your
    consoles.

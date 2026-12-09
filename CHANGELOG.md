@@ -71,7 +71,9 @@ listed; what a prerelease brought is in the release that follows it.
 - The manual walks through registering your own Azure app for the Xbox
   Live sign-in, says that most Hotmail and Outlook.com accounts first need
   a free Azure account (whose signup asks for a credit card, not charged),
-  and lists the sign-in errors with what to do about each.
+  says the "Allow this app to access your info?" page must be accepted
+  (without it the sign-in waits silently), and lists the sign-in errors
+  with what to do about each.
 
 ### Known limits
 - Turning the console on and off needs the Xbox Live sign-in: the console

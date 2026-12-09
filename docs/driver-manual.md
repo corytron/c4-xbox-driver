@@ -129,8 +129,9 @@ The Client ID is not a password, but it is yours: do not post it, and do not use
 
 1. Type that ID into **Client ID**.
 2. Run **Start Xbox Live Sign-in**. **Sign-in Code** and **Sign-in URL** appear.
-3. On a phone or computer open the URL, enter the code, and sign in with the Microsoft account that owns the console. Microsoft then asks whether you are signing in to your app (its name from step 1) and what it may access: accept. The page ends with "You have signed in"; the code works for 15 minutes, and each new Start Xbox Live Sign-in replaces it.
-4. Within a minute **Sign-in Status** reads Signed in as your gamertag, and **Console Name** fills in. Never post the code or any token on the internet.
+3. On a phone or computer open the URL, enter the code, and sign in with the Microsoft account that owns the console.
+4. **Microsoft then shows "Allow this app to access your info?" (with your app's name from step 1). You must tap Accept. Until you do, nothing happens: Sign-in Status stays "Waiting for code" with no error, because Microsoft keeps answering "still waiting" until the page is accepted.** The last page says you are done and can close the window. The code works for 15 minutes, and each new Start Xbox Live Sign-in replaces it.
+5. Within a few seconds of accepting, **Sign-in Status** reads Signed in as your gamertag, and **Console Name** fills in. Never post the code or any token on the internet.
 
 The sign-in is stored encrypted on the controller and survives updates and restarts. Microsoft ends it after 90 days without use, so the driver renews it weekly. A password change at Microsoft can end it earlier: Sign-in Status then says Sign-in needed, and you run the action again.
 
@@ -148,6 +149,7 @@ The sign-in is stored encrypted on the controller and survives updates and resta
 | Sign-in Status: Sign-in needed (… AADSTS700016 …) | The Client ID is not an app Microsoft knows: copy the Application (client) ID again from the app's Overview page, not the tenant or object ID. |
 | Sign-in Status: Sign-in needed (… AADSTS7000218 …) | Allow public client flows is off: set it to Yes under the app's Authentication, Save, then start the sign-in again. |
 | Sign-in Status: Sign-in needed (… AADSTS50020 … or "account does not exist") | The app accepts other account types than the one used, or the account is a work or school one: register the app with Personal Microsoft accounts only and sign in with the personal account that owns the console. |
+| Sign-in Status stays "Waiting for code" after you entered the code | The "Allow this app to access your info?" page was not accepted (or was closed). Run Start Xbox Live Sign-in again, enter the new code, and tap Accept on that page. |
 | Sign-in Status: Not signed in (the code expired) | The code was not entered within 15 minutes: run Start Xbox Live Sign-in again and use the new code. |
 | Power On or Power Off does nothing | Sign-in Status; Last Command names the reason (sign-in needed, Remote features off, console not in this account, cloud unreachable). |
 | After a driver update a capability change is not seen | Reboot the controller from System Manager, then File > Refresh Navigators. |
