@@ -22,7 +22,7 @@ Navigator and Control4 remote keys drive the Xbox over the LAN: D-pad, Select (A
 3. Each key is the button state, then Clear 100 ms later, with timestamp 0 and need_ack 0. This matches the official capture and the verified runs.
 4. Ack every inbound message that asks for one. Send a 3 s heartbeat (an empty Ack with need_ack). Treat 10 s of silence from the console as a dead session.
 5. Close with Disconnect (reason 4, AppClose).
-6. Not isolated yet: whether the LocalJoin fields matter (all working runs used v44, 1280x720). Phase 0 settles it; until then copy the official app's join (Android, version 160916000, from the capture).
+6. LocalJoin fields do not matter [verified Phase 0b, 19:56:17]: the library's own Windows join (v39, 1080x1920) with the four channels moved Right, Left, Right live. Copy the official app's join (Android, version 160916000) anyway, as the closest match to the real client.
 
 ## 3. Crypto on the controller
 
@@ -93,3 +93,10 @@ Estimate: 2–3 agents of about 40 tool calls each (about 0.5M tokens), plus inl
 - Holding a session may stop the console's idle sleep, which would break room follow's sleep trigger. Mitigation: idle close, plus closing when asleep. To verify in Phase 2.
 - A console firmware update could change SmartGlass behaviour: the driver reports "remote unavailable" and power keeps working.
 - Navigator's media_player remote may not offer every key the Xbox needs (View, Menu): checked against the proxy docs in Phase 1.
+
+## 9. Phase 0 results (2026-12-08)
+
+- **0b** [verified 19:56:17]: Windows LocalJoin with the four channels; Right, Left, Right moved live (owner). So the channel set alone was the fix.
+- **0c** [verified 19:56:44-49]: Xbox button, Down, Down, B: the Guide opened, the highlight moved down twice, and B closed it, live (owner). Connect 0.07 s.
+- **0a** controller crypto probe (`tools/controller_probe_sg.lua`; all PASS on the dev VM): sent to the Composer peer, result pending.
+
