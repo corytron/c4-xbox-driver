@@ -21,6 +21,71 @@ if os.environ.get("SG_DEBUG"):
 	logging.basicConfig(level=logging.DEBUG, format="%(relativeCreated)6d %(name)s %(message)s")
 
 from xbox.sg.console import Console
+
+# Library bug (xbox-smartglass-core 1.3, protocol.connect): `while tries < retries` never increments
+# tries, so a slow console gets the same ConnectRequest every 5 s forever, and it opens a session for
+# each one; all but one are orphans that stall its SmartGlass queue until they time out (the "lockout").
+# Here: one ConnectRequest per process, and the connect wait is long instead.
+from xbox.sg import protocol as _proto
+_orig_send_message = _proto.SmartglassProtocol.send_message
+_orig_await_ack = _proto.SmartglassProtocol._await_ack
+CONNECT_WAIT = 180
+
+
+async def _send_once(self, msg, *a, **k):
+	if getattr(msg.header.pkt_type, "name", "") == "ConnectRequest":
+		if getattr(self, "_sent_connect", False):
+			return None
+		self._sent_connect = True
+	return await _orig_send_message(self, msg, *a, **k)
+
+
+async def _await_long(self, ident, timeout=None, *a, **k):
+	if ident == "connect":
+		return await _orig_await_ack(self, ident, CONNECT_WAIT)
+	return await (_orig_await_ack(self, ident, timeout, *a, **k) if timeout is not None else _orig_await_ack(self, ident, *a, **k))
+_proto.SmartglassProtocol.send_message = _send_once
+_proto.SmartglassProtocol._await_ack = _await_long
+
+if os.environ.get("SG_TRACE"):
+	# Packet trace: every message both ways with ms since start, seq, type, need_ack, and Ack contents.
+	from xbox.sg import protocol as _p, packer as _pk
+	_T0 = time.monotonic()
+
+	def _desc(m):
+		h = m.header
+		t = getattr(h, "pkt_type", None)
+		if t is not None and getattr(t, "name", "") == "Message":
+			d = f"seq={h.sequence_number} {h.flags.msg_type.name} ch={h.channel_id} ack={int(h.flags.need_ack)}"
+			if h.flags.msg_type.name == "Ack":
+				pp = m.protected_payload
+				d += f" lw={pp.low_watermark} proc={list(pp.processed_list)} rej={list(pp.rejected_list)}"
+			return d
+		return getattr(t, "name", str(t))
+
+	def _tr(dirn, m):
+		try:
+			print(f"TRACE {(time.monotonic() - _T0) * 1000:9.1f} {dirn} {_desc(m)}", flush=True)
+		except Exception as e:  # noqa: BLE001
+			print("TRACE ?", e)
+
+	_orig_pack = _p.packer.pack
+
+	def _pack(msg, *a, **k):
+		_tr("->", msg)  # at the moment of sending, after the sequence number is set
+		return _orig_pack(msg, *a, **k)
+	_p.packer.pack = _pack
+
+	_orig_unpack = _pk.unpack
+	_orig_recv = _p.SmartglassProtocol.datagram_received
+
+	def _recv(self, data, addr):
+		try:
+			_tr("<-", _orig_unpack(data, self.crypto))
+		except Exception as e:  # noqa: BLE001
+			print(f"TRACE {(time.monotonic() - _T0) * 1000:9.1f} <- (undecoded {len(data)} B: {type(e).__name__})", flush=True)
+		return _orig_recv(self, data, addr)
+	_p.SmartglassProtocol.datagram_received = _recv
 from xbox.sg.enum import ConnectionState, GamePadButton, MediaControlCommand
 
 ADDRESS = "10.0.2.160"
@@ -68,7 +133,7 @@ async def connect():
 
 async def main():
 	ap = argparse.ArgumentParser()
-	ap.add_argument("mode", choices=["status", "press", "media", "latency", "ackpress"])
+	ap.add_argument("mode", choices=["status", "press", "media", "latency", "ackpress", "hold"])
 	ap.add_argument("what", nargs="?")
 	ap.add_argument("--times", type=int, default=1)
 	ap.add_argument("--gap", type=float, default=0.4)
@@ -140,6 +205,8 @@ async def main():
 				dt = time.monotonic() - t
 				print(f"{time.strftime('%T')} {name}: " + (f"focus changed after {dt:.2f} s: {focus()}" if focus() != before else f"no change in {dt:.0f} s"))
 				await asyncio.sleep(2)
+		elif a.mode == "hold":
+			await asyncio.sleep(a.wait)  # session held open, no input: for traces of heartbeats and status
 		elif a.mode == "media":
 			await asyncio.sleep(1)
 			print("media state:", c.media_state)
