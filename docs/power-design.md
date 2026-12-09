@@ -321,3 +321,13 @@ The console sends nothing between the channel responses and our first key (Pytho
 ### 13e. Overnight: the asleep console never answers discovery (2026-12-08 21:16 to 2026-12-09 09:56) [verified]
 
 `tools/probe.py --every 5` against the console from 21:16 (it went to sleep) until the log ended at 09:56: no discovery answer in about 8,000 probes, so any overnight update wakes in Sleep mode are silent on UDP 5050. Over the same night `watch_signals.py` saw no SSDP from the console, only TCP 2869/10247 flapping between open and filtered all night (not a wake sign). Room follow, which reads awake from discovery, would not have turned the room on at night. It is on again from build 54.
+
+### 13f. Navigator buttons and media commands (2026-12-09, builds 51-59) [verified]
+
+Owner watching, through the house controller (the Xbox's room, iPhone Control4 app):
+- D-pad, Select (A), Back/Cancel (B), a burst of 5 Rights (exactly 5), idle close 60 s after the last key (21:09:09), room follow on a hand wake (12:45:59).
+- `<transports>` (builds 52-55) blanked the iPhone remote: no button bar, the top row emptied, even after Refresh Navigators (the Vizio driver saw the same, its D17). Without it the media-player remote shows Menu, Cancel, Info, Eject, a transport grid and four colour buttons. Every button-related install now ends with Refresh Navigators.
+- Top row per the owner: Menu = Xbox button (Nexus), Cancel = B, Info = three lines, Eject = two squares. On this console the library's GamePadButton `Menu` (4) acts as the two squares and `View` (8) as the three lines.
+- Colour row: red B, green A, yellow Y, blue X (PROGRAM_A..D).
+- Transport buttons: `MediaCommand` (0xf01, need_ack) on the SystemMedia channel, to the title in the console's `MediaState` or else the focused title from `ConsoleStatus`. With Plex playing, the console sent no MediaState unprompted on one connect and one after a command on another, so the focused title is the working source. Pause, Play, Stop, skip, scan all acted on Plex (13:00-13:12).
+- Open: the proxy's POWER_STATE variable stays 0 while the console is awake (nothing visible depends on it).
