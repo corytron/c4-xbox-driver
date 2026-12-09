@@ -1,0 +1,223 @@
+-- xbox/remote.lua's session policy, against a stub protocol layer and a scripted console, on the
+-- virtual clock. The bytes are sg.lua's job (sg_spec.lua); the live UDP run against the fake console
+-- is remote_fake_console_spec.lua.
+package.path = "src/xbox_series_x/?.lua;tests/?.lua;" .. package.path
+local fake = require("helpers.fake_env")
+local Remote = require("xbox.remote")
+
+-- The stub sg: datagrams are the message tables themselves.
+local function stub_sg()
+	return {
+		CHANNEL_CORE = "core",
+		BUTTONS = { Clear = 0, Nexu = 2, Menu = 4, View = 8, PadA = 16, PadB = 32, DPadUp = 256,
+			DPadDown = 512, DPadLeft = 1024, DPadRight = 2048, LeftShoulder = 4096, RightShoulder = 8192 },
+		SERVICES = { SystemInput = "u-in", SystemMedia = "u-media", SystemText = "u-text",
+			SystemInputTVRemote = "u-tv", SystemBroadcast = "u-broadcast" },
+		ANDROID_JOIN = { device_type = 8 },
+		crypto_new = function(pub) assert(#pub == 65) return { pub = pub } end,
+		connect_request = function(ctx, uuid, num, iv) return { { connect_request = true, uuid = uuid, num = num } } end,
+		encode = function(ctx, m) return m end,
+		decode = function(ctx, d) return d end,
+	}
+end
+
+local function setup(opts)
+	opts = opts or {}
+	local env = fake.new()
+	local c = { sent = {}, pads = {}, connects = 0, awake = true, silent = opts.silent, mute_acks = opts.mute_acks,
+		rx_seq = 0, statuses = {} }
+	env.ready = function() return true end
+	env.awake = function() return c.awake end
+	env.pubkey = function() return string.rep("k", 65) end
+	local n = 0
+	env.random = function(k) n = n + 1 return string.rep(string.char(n % 256), k) end
+	env.status = function(text) c.statuses[#c.statuses + 1] = text end
+	local r = Remote.new(env, stub_sg())
+	local function reply(m) env.after(0.005, function() r:received(m) end) end
+	function c.msg(type_, body, need_ack)
+		c.rx_seq = c.rx_seq + 1
+		return { kind = "message", seq = c.rx_seq, src = 0, tgt = 31, channel = "core", need_ack = need_ack or false,
+			type = type_, body = body }
+	end
+	env.send = function(d)
+		d.t = env.t
+		c.sent[#c.sent + 1] = d
+		if c.silent then return end
+		if d.connect_request then
+			c.connects = c.connects + 1
+			reply({ kind = "connect_response", connect_result = 0, participant_id = 31, pairing_state = 0 })
+			return
+		end
+		if d.need_ack and not c.mute_acks then
+			reply(c.msg("Ack", { low_watermark = 0, processed_list = { d.seq }, rejected_list = {} }))
+		end
+		if d.type == "StartChannelRequest" then
+			reply(c.msg("StartChannelResponse", { channel_request_id = d.body.channel_request_id,
+				target_channel_id = 147 + d.body.channel_request_id, result = 0 }, true))
+		elseif d.type == "Gamepad" then
+			c.pads[#c.pads + 1] = { t = env.t, buttons = d.body.buttons, channel = d.channel,
+				ts = d.body.timestamp, need_ack = d.need_ack }
+		end
+	end
+	function c.of(type_)
+		local out = {}
+		for _, d in ipairs(c.sent) do if d.type == type_ then out[#out + 1] = d end end
+		return out
+	end
+	return env, r, c
+end
+
+describe("remote session", function()
+	before_each(function() Remote.IDLE = 60 end)
+
+	it("ignores keys while the console is asleep, and sends nothing", function()
+		local env, r, c = setup()
+		c.awake = false
+		assert.is_false(r:press("DPadRight"))
+		env.run(5)
+		assert.equals(0, #c.sent)
+	end)
+
+	it("connects on the first key, opens the four official channels and never SystemBroadcast", function()
+		local env, r, c = setup()
+		assert.is_true(r:press("DPadRight"))
+		env.run(1)
+		assert.equals(1, c.connects)
+		assert.equals(1, #c.of("LocalJoin"))
+		local services = {}
+		for _, d in ipairs(c.of("StartChannelRequest")) do services[#services + 1] = d.body.service end
+		assert.same({ "u-in", "u-media", "u-text", "u-tv" }, services)
+		assert.equals("ready", r.state)
+	end)
+
+	it("sends the key as the button, then Clear 0.1 s later, on the input channel, timestamp 0, no ack", function()
+		local env, r, c = setup()
+		r:press("DPadRight")
+		env.run(1)
+		assert.equals(2, #c.pads)
+		assert.equals(2048, c.pads[1].buttons)
+		assert.equals(0, c.pads[2].buttons)
+		assert.near(0.1, c.pads[2].t - c.pads[1].t, 1e-6)
+		for _, p in ipairs(c.pads) do
+			assert.equals(148, p.channel) -- request 1 is SystemInput, answered with 147 + 1
+			assert.equals(0, p.ts)
+			assert.is_false(p.need_ack)
+		end
+	end)
+
+	it("delivers keys pressed while connecting in order, one press at a time", function()
+		local env, r, c = setup()
+		r:press("DPadRight") r:press("DPadLeft") r:press("PadA")
+		env.run(2)
+		local downs = {}
+		for _, p in ipairs(c.pads) do if p.buttons ~= 0 then downs[#downs + 1] = p.buttons end end
+		assert.same({ 2048, 1024, 16 }, downs)
+		assert.equals(6, #c.pads)
+		assert.equals(1, c.connects)
+	end)
+
+	it("never resends a ConnectRequest: one per attempt, two attempts, then Unavailable", function()
+		local env, r, c = setup({ silent = true })
+		r:press("DPadRight")
+		env.run(60)
+		local reqs = {}
+		for _, d in ipairs(c.sent) do if d.connect_request then reqs[#reqs + 1] = d end end
+		assert.equals(2, #reqs)
+		assert.near(Remote.CONNECT_WAIT + Remote.RETRY_GAP, reqs[2].t - reqs[1].t, 1e-6)
+		assert.are_not.equal(reqs[1].uuid, reqs[2].uuid) -- the second attempt is a new connect
+		assert.equals("closed", r.state)
+		assert.truthy(c.statuses[#c.statuses]:find("Unavailable", 1, true))
+		assert.equals(0, #r.queue)
+	end)
+
+	it("closes after the idle time with Disconnect AppClose", function()
+		local env, r, c = setup()
+		Remote.IDLE = 20
+		r:press("DPadRight")
+		env.run(19)
+		assert.equals(0, #c.of("Disconnect"))
+		env.run(2)
+		local d = c.of("Disconnect")
+		assert.equals(1, #d)
+		assert.equals(4, d[1].body.reason)
+		assert.equals("closed", r.state)
+	end)
+
+	it("closes at once when the console goes to sleep, so the session cannot hold it awake", function()
+		local env, r, c = setup()
+		r:press("DPadRight")
+		env.run(1)
+		r:on_power("asleep")
+		assert.equals(1, #c.of("Disconnect"))
+		assert.equals("closed", r.state)
+	end)
+
+	it("sends a heartbeat every 3 s that asks for an ack", function()
+		local env, r, c = setup()
+		r:press("DPadRight")
+		env.run(10)
+		local beats = {}
+		for _, d in ipairs(c.of("Ack")) do
+			if d.need_ack and #d.body.processed_list == 0 then beats[#beats + 1] = d end
+		end
+		assert.is_true(#beats >= 3)
+		assert.near(3, beats[2].t - beats[1].t, 1e-6)
+	end)
+
+	it("acks each message that asks, with the low watermark below it (the official app)", function()
+		local env, r, c = setup()
+		r:press("DPadRight")
+		env.run(1)
+		for _, d in ipairs(c.of("Ack")) do
+			if #d.body.processed_list == 1 then
+				assert.equals(d.body.processed_list[1] - 1, d.body.low_watermark)
+			end
+		end
+	end)
+
+	it("treats a silent console as gone after 10 s and closes", function()
+		local env, r, c = setup()
+		r:press("DPadRight")
+		env.run(1)
+		c.silent = true
+		env.run(15)
+		assert.equals("closed", r.state)
+	end)
+
+	it("resends an unacknowledged message with the same sequence number, then gives up", function()
+		local env, r, c = setup({ mute_acks = true })
+		r:press("DPadRight")
+		env.run(6)
+		local joins = c.of("LocalJoin")
+		assert.equals(1 + Remote.RESENDS, #joins)
+		for _, j in ipairs(joins) do assert.equals(joins[1].seq, j.seq) end
+		assert.equals("closed", r.state)
+	end)
+
+	it("ends the session without a Disconnect of its own when the console sends one", function()
+		local env, r, c = setup()
+		r:press("DPadRight")
+		env.run(1)
+		r:received(c.msg("Disconnect", { reason = 4, error_code = 0 }))
+		assert.equals("closed", r.state)
+		assert.equals(0, #c.of("Disconnect"))
+	end)
+
+	it("caps the queue", function()
+		local env, r, c = setup({ silent = true })
+		for _ = 1, Remote.QUEUE_MAX do assert.is_true(r:press("DPadRight")) end
+		assert.is_false(r:press("DPadRight"))
+	end)
+
+	it("reconnects on the next key after an idle close", function()
+		local env, r, c = setup()
+		Remote.IDLE = 10
+		r:press("DPadRight")
+		env.run(12)
+		assert.equals("closed", r.state)
+		r:press("DPadLeft")
+		env.run(1)
+		assert.equals(2, c.connects)
+		assert.equals(1024, c.pads[#c.pads - 1].buttons)
+	end)
+end)
