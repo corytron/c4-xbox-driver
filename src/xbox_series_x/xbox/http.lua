@@ -15,6 +15,9 @@ local function header_value(headers, name)
 	for k, v in pairs(headers) do
 		if type(k) == "string" and k:lower() == name then return v end
 	end
+	-- An explicit nil: a caller passes the result straight to tonumber(), which raises "value
+	-- expected" on no value at all (Lua 5.1); every response without Retry-After did, sign-in included.
+	return nil
 end
 
 -- req = { method, url, headers, body }; cb(res), res = { ok, code, json, body, err, retry_after }
