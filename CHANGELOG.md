@@ -59,6 +59,13 @@ listed; what a prerelease brought is in the release that follows it.
   Command**; events **Xbox Woke**, **Xbox Slept**, **Turned Room On** and
   **Turned Room Off** for programming.
 
+### Fixed
+
+- **Start Xbox Live Sign-in** works: in 1.0 beta 1 it stopped at once with
+  Sign-in Status "Sign-in needed (done handler: ... value expected)",
+  because every Xbox Live answer without a Retry-After header was taken
+  for an error.
+
 ### Known limits
 - Turning the console on and off needs the Xbox Live sign-in: the console
   in Sleep mode does not answer the local wake packet, and nothing local
