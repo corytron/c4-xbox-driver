@@ -233,7 +233,7 @@ describe("remote session", function()
 	end)
 
 	it("caps the queue", function()
-		local env, r, c = setup({ silent = true })
+		local _, r = setup({ silent = true })
 		for _ = 1, Remote.QUEUE_MAX do assert.is_true(r:press("DPadRight")) end
 		assert.is_false(r:press("DPadRight"))
 	end)

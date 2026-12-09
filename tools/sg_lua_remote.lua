@@ -1,3 +1,4 @@
+-- Research tool of this repository (docs/power-design.md, docs/remote-plan.md): never packaged, never run by the checks.
 -- Drive the driver's own Lua (xbox/presence.lua's discovery request, xbox/sg.lua, xbox/remote.lua)
 -- over real UDP from the VM, as the driver would on the controller: one socket for discovery and
 -- the session, keys pressed through remote:press. For the fake console (tools/fake_xbox) and for a

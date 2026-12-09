@@ -287,7 +287,9 @@ start = function(self, cmd)
 			return read_list(self, header, function(rok, r)
 				if self.cmd ~= cmd then return end
 				if not rok then return failed(self, cmd, r, "list") end
-				if not self.found then return done(self, cmd, "off refused: console not in this account (Live ID not in the list)") end
+				if not self.found then
+					return done(self, cmd, "off refused: console not in this account (Live ID not in the list)")
+				end
 				if not self.remote then return done(self, cmd, "off refused: Remote features are off on the console") end
 				-- The list's On/ConnectedStandby lags and is ignored: the LAN said awake.
 				if self.cloud_state == "SystemUpdate" then return done(self, cmd, "off refused: the console is updating") end

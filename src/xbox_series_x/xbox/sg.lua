@@ -88,7 +88,6 @@ local function uint(n, max, what)
 	return n
 end
 
-local function u8(n) return char(uint(n, 255, "u8")) end
 local function u16(n)
 	uint(n, 65535, "u16")
 	return char(floor(n / 256), n % 256)
@@ -179,7 +178,6 @@ end
 local function need(s, p, n)
 	if p + n - 1 > #s then error("truncated", 0) end
 end
-local function r8(s, p) need(s, p, 1); return byte(s, p), p + 1 end
 local function r16(s, p)
 	need(s, p, 2)
 	return byte(s, p) * 256 + byte(s, p + 1), p + 2
@@ -492,7 +490,8 @@ end
 ------------------------------------------------------------------------------------------------
 
 local function build_connect(ctx, client_uuid, iv, userhash, jwt, num, group_start, group_end)
-	local unprot = uuid16(client_uuid, "client uuid") .. u16(0) .. sub(ctx.pubkey, 2) .. iv -- type 0 = P-256, key minus the 0x04
+	-- type 0 = P-256, key minus the 0x04
+	local unprot = uuid16(client_uuid, "client uuid") .. u16(0) .. sub(ctx.pubkey, 2) .. iv
 	local prot = sgstr(userhash) .. sgstr(jwt) .. u32(num) .. u32(group_start) .. u32(group_end)
 	local header = u16(PKT_CONNECT_REQUEST) .. u16(#unprot) .. u16(#prot) .. u16(2)
 	local buf = header .. unprot .. aes_enc(ctx.enc_key, iv, pad16(prot))

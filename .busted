@@ -1,0 +1,11 @@
+-- Ported from corytron/c4-appletv-companion@4f065da .busted, with this
+-- project's driver directory on the search path.
+return {
+	_all = {
+		lpath = "src/?.lua;src/xbox_series_x/?.lua;tests/?.lua",
+	},
+	default = {
+		ROOT = { "tests/spec" },
+		pattern = "_spec",
+	},
+}

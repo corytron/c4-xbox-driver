@@ -1,0 +1,331 @@
+# Continuous integration: every pull request, every push to main, a manual run,
+# and once a week (Monday 06:00 UTC) so a broken tool install shows up without
+# a pull request. The four job names are the required status checks on main
+# (docs/cicd-gitops-design.md, section 4); renaming one means updating the
+# branch protection too. A fifth job, "fake", runs the fake console's tests
+# against the reference library and is not a required check
+# (docs/scaffold-design.md, section 4). Every job runs tools/check.sh, the script a developer
+# runs on the VM, so CI and the VM agree on what "passing" means. Jobs 3 and 4
+# do not wait for the Lua job: a failing spec never hides a tooling finding.
+# Ported from corytron/c4-appletv-companion@4f065da .github/workflows/ci.yml.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * 1' # Monday 06:00 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Lint and test (Lua 5.1)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The controller runs Lua 5.1 semantics (LuaJIT), so the specs run on
+      # Lua 5.1 too. dkjson is what the fake runtime and the specs decode with.
+      # Every rock at an exact version, its dependencies included, with
+      # --deps-mode=none so that luarocks fetches nothing this list does not
+      # name: a rock missing from it fails the job instead of arriving
+      # unpinned (the Hue project's security review of 2026-10-25, finding
+      # 11). The versions are those current on luarocks.org on 2026-10-25,
+      # pinned then in the Hue project and run by the VM. release.yml has the
+      # same list; to move a rock, read its changes and change both files in
+      # one pull request. libssl-dev is for lua-openssl, the step after.
+      - name: Install Lua 5.1, luarocks, luacheck, busted and dkjson
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.1 liblua5.1-0-dev luarocks libssl-dev
+          rock() { sudo luarocks --lua-version=5.1 install --deps-mode=none "$1" "$2"; }
+          rock argparse 0.7.2-1
+          rock luafilesystem 1.9.0-1
+          rock luacheck 1.2.0-1
+          rock dkjson 2.11-1
+          rock lua_cliargs 3.0.2-1
+          rock luasystem 0.7.1-1
+          rock say 1.4.1-3
+          rock luassert 1.9.0-1
+          rock lua-term 0.8-1
+          rock penlight 1.15.0-1
+          rock mediator_lua 1.1.2-0
+          rock busted 2.3.0-1
+          lua5.1 -v
+          luac5.1 -v
+          luacheck --version
+          busted --version
+
+      # lua-openssl 0.8.5, the controller's version (docs/remote-contract.md,
+      # "This needs lua-openssl 0.8.5"), which the SmartGlass specs run on: tools/setup-checks.sh
+      # builds it from its source rock, pinned by sha256 there (one place for
+      # the VM, this job and release.yml), against the libssl-dev above, into
+      # ~/.luarocks, where tools/parallel.py busted finds it. lua-test fails
+      # with how to fix it when `require "openssl"` does not load.
+      - name: Install lua-openssl 0.8.5 (its source rock pinned by sha256)
+        run: tools/setup-checks.sh --lua-openssl
+
+      # lua-limits compiles every src/ Lua file with luac5.1 (the lua5.1 package
+      # installs it) and fails when a function nears Lua 5.1's limits of 200
+      # locals or 60 upvalues (tools/lua_limits.py). The project has no
+      # end-to-end harness yet, so there is no e2e check to run here.
+      - name: Lint, test and check the Lua limits (luacheck, busted, luac5.1)
+        run: tools/check.sh --strict --only lua-lint lua-test lua-limits
+
+  # The name is a required status check on main, so it keeps its words; the
+  # job builds and checks one package per src/<driver>/driver.xml, however many
+  # (today one, xbox_series_x). It runs beside the tests rather than after them
+  # (the Hue project's #456): it uses nothing of theirs, and main's branch
+  # protection still needs every check green to merge.
+  build:
+    name: Build the .c4z packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository with its full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # tools/build.sh stamps the build number from `git rev-list --count HEAD`;
+          # a shallow checkout would stamp every package as build 1.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # dp3/driverpackager.py imports lxml; nothing else beyond the stdlib.
+      - name: Install the packager's Python dependency (lxml)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-lxml
+
+      # Fetched at build time, never vendored (CONTRIBUTING.md: no Snap One code
+      # in the repository). build.sh looks for dp3/driverpackager.py under
+      # ~/c4-tools/drivers-driverpackager or at $DP3. Pinned to a reviewed
+      # commit (the Hue project's security review of 2026-10-25, finding 11):
+      # the packager runs in Build, here and in the Release workflow, so a new
+      # commit on its default branch reaches no package until someone has read
+      # it. The pin is the head of its master branch on 2026-10-25 (last
+      # changed 2024-08-28), the commit the VM's
+      # ~/c4-tools/drivers-driverpackager is at. To move it: pull that copy,
+      # read `git log -p <pinned>..HEAD` there, then put the new full sha here
+      # and in release.yml in one pull request.
+      - name: Fetch Snap One's driver packager at the reviewed commit
+        env:
+          PACKAGER_SHA: 16eef8beb70303606f066524cda516b2aa7ce38d
+        run: |
+          dir="$RUNNER_TEMP/drivers-driverpackager"
+          git init -q "$dir"
+          git -C "$dir" remote add origin https://github.com/snap-one/drivers-driverpackager
+          git -C "$dir" fetch -q --depth 1 origin "$PACKAGER_SHA"
+          git -C "$dir" checkout -q FETCH_HEAD
+          test "$(git -C "$dir" rev-parse HEAD)" = "$PACKAGER_SHA"
+
+      - name: Build
+        run: DP3="$RUNNER_TEMP/drivers-driverpackager/dp3/driverpackager.py" tools/build.sh
+
+      # docs/release-checklist.md, section 0: every package carries LICENSE and
+      # NOTICE. build/manifest.json (docs/cicd-gitops-design.md, section 5.2)
+      # must describe exactly the packages that were built: one per
+      # src/<driver>/driver.xml directory of this commit, the one list of the
+      # packages (docs/prerelease-design.md, section 2), which the Release
+      # workflow checks the same way.
+      - name: Check the packages and the manifest
+        id: packages
+        run: |
+          ls -l build/*.c4z build/manifest.json
+          python3 -I - <<'PY'
+          import hashlib, json, os, re, subprocess, sys, zipfile
+          tree = subprocess.check_output(["git", "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", "src"], text=True)
+          found = (re.fullmatch(r"src/([^/]+)/driver\.xml", path) for path in tree.split("\0"))
+          expected = sorted(match.group(1) + ".c4z" for match in found if match)
+          with open("build/manifest.json", encoding="utf-8") as f:
+              m = json.load(f)
+          count = int(subprocess.check_output(["git", "rev-list", "--count", "HEAD"], text=True))
+          head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          problems = []
+          if m.get("schema") != 1:
+              problems.append("schema is not 1")
+          if m.get("build") != count:
+              problems.append(f"build {m.get('build')!r} is not the commit count {count}")
+          if m.get("commit") != head:
+              problems.append(f"commit {m.get('commit')!r} is not HEAD {head}")
+          if m.get("dev") is not False:
+              problems.append("dev is not false")
+          packages = m.get("packages") if isinstance(m.get("packages"), dict) else {}
+          names = sorted(packages)
+          if not names or names != expected:
+              problems.append(f"packages {names} are not those of this commit's src/*/driver.xml directories, {expected}")
+          for name in names:
+              if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]*\.c4z", name):
+                  problems.append(f"{name!r} is not a package name")
+                  continue
+              path = os.path.join("build", name)
+              if not os.path.isfile(path):
+                  problems.append(f"{name} is missing")
+                  continue
+              with open(path, "rb") as f:
+                  data = f.read()
+              try:
+                  with zipfile.ZipFile(path) as z:
+                      entries = set(z.namelist())
+              except zipfile.BadZipFile:
+                  problems.append(f"{name} is not a zip file")
+                  continue
+              for required in ("LICENSE", "NOTICE"):
+                  if required not in entries:
+                      problems.append(f"{name} lacks {required} (Apache License 2.0, section 4)")
+              entry = packages[name] if isinstance(packages[name], dict) else {}
+              if entry.get("sha256") != hashlib.sha256(data).hexdigest():
+                  problems.append(f"{name}: sha256 differs from the file")
+              if entry.get("bytes") != len(data):
+                  problems.append(f"{name}: bytes differs from the file")
+          if problems:
+              sys.exit("build/manifest.json: " + "; ".join(problems))
+          # The packages' paths, one a line, for the upload below.
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write("paths<<PATHS_END\n" + "\n".join("build/" + name for name in names) + "\nPATHS_END\n")
+          print(f"manifest.json: build {m['build']}, commit {m['commit'][:12]}, tag {m.get('tag')}, packages {', '.join(names)}")
+          PY
+
+      - name: Upload the packages and the manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xbox-drivers-build-${{ github.run_number }}
+          # The packages build/manifest.json names, one path a line.
+          path: |
+            ${{ steps.packages.outputs.paths }}
+            build/manifest.json
+          if-no-files-found: error
+
+  tooling:
+    name: Tooling checks (shell, Python, XML, workflows)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # ubuntu-latest already has shellcheck, pwsh with PSScriptAnalyzer, gh and
+      # Python; the script adds ruff, zizmor, actionlint and gitleaks to
+      # ~/.local/bin without sudo and prints every tool's version.
+      - name: Install the check tools (ruff, zizmor, actionlint, gitleaks)
+        run: |
+          tools/setup-checks.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      # luac5.1, so the lua-limits tests that compile real files run here too
+      # (the Hue project's #373); without it python-test skips those.
+      - name: Install Lua 5.1 (luac5.1)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.1
+          luac5.1 -v
+
+      # doc-tabs: nothing in a Documentation tab runs or fetches from outside the
+      # package (the Hue project's security review of 2026-11-13, I-7).
+      - name: Shell, Python, XML, PowerShell, workflow, desired-state, changelog, link and Documentation tab checks
+        run: tools/check.sh --strict --only shell python-lint python-test xml powershell workflows house changelog links doc-tabs
+
+  secrets:
+    name: Secrets and private data
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository with its full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # gitleaks scans every commit, not only the tree (.gitleaks.toml).
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install the check tools (gitleaks among them)
+        run: |
+          tools/setup-checks.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Scan the tree and the history for keys, LAN addresses, MAC addresses and passwords
+        run: tools/check.sh --strict --only secrets
+
+  # Not a required check (docs/scaffold-design.md, section 4): the fake Series X
+  # in tools/fake_xbox/ is built on the reference library, xbox-smartglass-core
+  # 1.3.0 (OpenXbox, archived 2021), which runs on Python 3.9 and is installed
+  # here only, pinned with every dependency by sha256 in
+  # .github/requirements-fake.txt (its two build tools in
+  # requirements-fake-build.txt, installed first, so that the four source-only
+  # packages build without pip fetching anything unhashed). On the VM,
+  # tools/check.sh runs the same tests from local/sgvenv and skips them with a
+  # notice when that venv is absent; here FAKE_PY points it at this job's
+  # Python. test_lua_remote.py runs the driver's own
+  # Lua (xbox/presence.lua, xbox/sg.lua, xbox/remote.lua) against the fake over
+  # real UDP through tools/sg_lua_remote.lua, so the job also installs Lua 5.1
+  # and the rocks the Lua job pins, luasocket and lua-openssl 0.8.5.
+  fake:
+    name: Fake console (SmartGlass reference library)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.9
+        id: python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.9'
+
+      # As the Lua job, every rock at an exact version with --deps-mode=none;
+      # luasocket 3.1.0-1 (no dependencies) is what tools/sg_lua_remote.lua
+      # talks UDP with.
+      - name: Install Lua 5.1, luarocks, busted and luasocket
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.1 liblua5.1-0-dev luarocks libssl-dev
+          rock() { sudo luarocks --lua-version=5.1 install --deps-mode=none "$1" "$2"; }
+          rock argparse 0.7.2-1
+          rock luafilesystem 1.9.0-1
+          rock luacheck 1.2.0-1
+          rock dkjson 2.11-1
+          rock lua_cliargs 3.0.2-1
+          rock luasystem 0.7.1-1
+          rock say 1.4.1-3
+          rock luassert 1.9.0-1
+          rock lua-term 0.8-1
+          rock penlight 1.15.0-1
+          rock mediator_lua 1.1.2-0
+          rock busted 2.3.0-1
+          rock luasocket 3.1.0-1
+          lua5.1 -v
+          busted --version
+
+      - name: Install lua-openssl 0.8.5 (its source rock pinned by sha256)
+        run: tools/setup-checks.sh --lua-openssl
+
+      - name: Install the reference library and pytest (hash-pinned)
+        run: |
+          python -m pip install --require-hashes --no-deps -r .github/requirements-fake-build.txt
+          python -m pip install --require-hashes --no-build-isolation -r .github/requirements-fake.txt
+          python -m pip check
+
+      # The same check the VM runs (tools/check.sh, "fake"), on this job's
+      # Python: FAKE_PY names it, and the test before it makes sure the check
+      # cannot pass as a skip.
+      - name: Run the fake console's tests
+        env:
+          FAKE_PY: ${{ steps.python.outputs.python-path }}
+        run: |
+          test -x "$FAKE_PY"
+          tools/check.sh --strict --only fake

@@ -1,0 +1,9 @@
+# Ported from corytron/c4-appletv-companion@4f065da .github/ISSUE_TEMPLATE/config.yml.
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and help
+    url: https://github.com/corytron/c4-xbox-driver/discussions
+    about: How-to questions, setup, Xbox Live sign-in and Composer troubles that are not clearly a bug, and anything you want to talk through. The driver's manual (the Documentation tab of the Series X Media Source device) answers the common ones.
+  - name: Security problem
+    url: https://github.com/corytron/c4-xbox-driver/security/advisories/new
+    about: Report a vulnerability privately (see SECURITY.md); do not open a public issue for it.

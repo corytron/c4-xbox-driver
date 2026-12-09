@@ -1,3 +1,4 @@
+-- Research tool of this repository (docs/power-design.md, docs/remote-plan.md): never packaged, never run by the checks.
 -- Read-only SmartGlass crypto probe for the controller (docs/remote-plan.md, Phase 0a).
 -- Paste into the Xbox driver's Lua window in Composer and run; copy back every printed line.
 -- It touches no state: no properties, no network, no files. Each line ends PASS, FAIL or INFO.

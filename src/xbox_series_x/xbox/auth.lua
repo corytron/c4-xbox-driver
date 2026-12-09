@@ -227,7 +227,8 @@ advance = function(self)
 	if self.busy or #self.waiters == 0 then return end
 	if self.status == "retry" then return finish(self, false, "retry", "sign-in refused once, retrying") end
 	if self.status ~= "ok" or not self.rt then
-		return finish(self, false, "signin", self.status == "needed" and ("sign-in needed (" .. tostring(self.reason) .. ")") or "not signed in")
+		return finish(self, false, "signin",
+			self.status == "needed" and ("sign-in needed (" .. tostring(self.reason) .. ")") or "not signed in")
 	end
 	local now = self.env.now()
 	if self.xsts and self.user and now < self.xsts.na - A.MARGIN then
@@ -286,7 +287,8 @@ function A:start_signin()
 			set_status(self, "code")
 			self:schedule_poll()
 		else
-			set_status(self, "needed", tostring(j.error or r.err or ("HTTP " .. tostring(r.code))) .. ": " .. util.snippet(j.error_description, 80))
+			set_status(self, "needed",
+				tostring(j.error or r.err or ("HTTP " .. tostring(r.code))) .. ": " .. util.snippet(j.error_description, 80))
 		end
 	end)
 end

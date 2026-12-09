@@ -1,0 +1,350 @@
+# Secret and private-data scan of this repository (gitleaks 8.30; run by
+# tools/check.sh over the tree with `gitleaks dir` and over the whole history
+# with `gitleaks git`, and by CI's "Secrets and private data" job on a
+# full-depth checkout). Ported from corytron/c4-appletv-companion@4f065da
+# .gitleaks.toml, with the Apple TV's rules (pairing keys, pyatv credentials,
+# the Apple TV's identity) replaced by the Xbox's (docs/scaffold-design.md,
+# section 3): the console's Live ID, its UUID and the Azure client id, and
+# Xbox Live and Microsoft account tokens. The Xbox has no pairing: the driver
+# makes a fresh SmartGlass key pair for every session, so no key of its own
+# is ever stored. The default rules stay on; this project adds what they
+# cannot know: LAN addresses, MAC addresses, the console's identity, Xbox
+# Live tokens, e-mail addresses (a Microsoft account is one), passwords and
+# serial numbers written beside their name, and the dev key (CONTRIBUTING.md,
+# "What never goes into the repository"). Allowlists carry only the documented
+# placeholders (docs/scaffold-design.md, section 3: 10.0.2.160 and 10.0.2.161
+# for consoles, 10.0.2.10 for the controller, 192.0.2.7 and 192.0.2.8 for the
+# VMs, FD00112233445566 for the Live ID, DE305D54-75B4-431B-ADB2-EB6B9E546014
+# for the console UUID, 00000000-0000-0000-0000-000000000000 for the client
+# id, TEST-TOKEN-NOT-REAL, TESTCODE and UHS for tokens, codes and the user
+# hash), documentation ranges and textbook values that name no device. The
+# three fixed SmartGlass test keys of the reference vectors are allowed by
+# fingerprint in .gitleaksignore and, for the working tree, by path below. A finding that is none of
+# those is a finding: fix the file, or rewrite the history; never add a real
+# value here.
+title = "c4-xbox-driver gitleaks config"
+
+[extend]
+useDefault = true
+
+# Global allowlists, one table each ([[allowlists]]; gitleaks 8.30 refuses the
+# older single [allowlist] table beside them).
+[[allowlists]]
+description = "Paths with no secrets by construction, or never tracked"
+paths = [
+    # Generated packages, staging directories and local diagnostics (gitignored).
+    '''^build/''',
+    # Worktrees other sessions keep under .claude/ (excluded from git, never pushed).
+    '''^\.claude/worktrees/''',
+    # Python bytecode caches (gitignored): they hold the unit tests' private-data
+    # vectors folded back into whole strings.
+    '''(^|/)__pycache__/''',
+    # Virtual environments (gitignored): third-party packages full of example
+    # addresses and keys, which `gitleaks dir` would read since it does not
+    # read .gitignore.
+    '''(^|/)\.venv/''',
+    # pytest's and ruff's caches (gitignored).
+    '''(^|/)\.pytest_cache/''',
+    '''(^|/)\.ruff_cache/''',
+    # The owner's private notes, captures, the SmartGlass venv local/sgvenv and
+    # the Xbox Live tokens of the sign-in probes (gitignored). They hold the
+    # house's addresses and the console's identity by design, and
+    # `gitleaks dir` does not read .gitignore. This entry also hides the folder
+    # from the history scan, so tools/check.sh's secrets check fails on its own
+    # whenever git tracks anything under local/: nothing there may ever be
+    # committed.
+    '''^local/''',
+]
+
+# The three fixed SmartGlass test keys (P-256) from which the reference
+# vectors are made reproducibly (NOTICE): the driver never uses them, it makes
+# a fresh key pair for every session. .gitleaksignore allows them by their
+# fingerprint in the history (commit, file, rule, line); a scan of the working
+# tree (`gitleaks dir`) has no commit to match, and a line number would move
+# with every edit of these files, so here the default private-key rule, and
+# no other rule, is switched off for exactly these three files.
+[[allowlists]]
+description = "The fixed test keys of the SmartGlass reference vectors"
+targetRules = ["private-key"]
+paths = [
+    '''^tools/sg_vectors\.py$''',
+    '''^tools/controller_probe_sg\.lua$''',
+    '''^tests/fixtures/sg_vectors\.lua$''',
+]
+
+# The token and code placeholders (docs/scaffold-design.md, section 3),
+# allowed whatever rule matches them (the default rules included), as the
+# whole of a finding's secret: TEST-TOKEN-NOT-REAL, also with a suffix (a
+# spec's "-2" or "-OTHER") and spelled with spaces; TEST-KEY-NOT-REAL and
+# TEST-PASSWORD-NOT-REAL likewise; the device-code placeholder TESTCODE and
+# the user-hash placeholder UHS.
+[[allowlists]]
+description = "The documented token, code, key and password placeholders"
+regexes = [
+    '''^TEST[ -](?:TOKEN|KEY|PASSWORD)[ -]NOT[ -]REAL(?:-[0-9A-Z]+)?$''',
+    '''^TESTCODE$''',
+    '''^UHS$''',
+]
+
+# Any IPv4 literal that is not a documented placeholder or a textbook example.
+# The placeholders may be written with zero-padded octets, as address
+# spelling tests do.
+[[rules]]
+id = "lan-address"
+description = "IPv4 address that is neither a documented placeholder nor a textbook example"
+regex = '''\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b'''
+[[rules.allowlists]]
+description = "Documented placeholders and textbook ranges, with optional zero padding where the tests use it"
+regexes = [
+    # 192.0.2.0/24 (RFC 5737 TEST-NET-1): the development VM 192.0.2.7, the
+    # Windows VM 192.0.2.8 and the test fixtures' addresses, in every padded
+    # spelling, and invalid octets such as 192.0.2.256 that a parser test feeds.
+    '''^192\.0{1,3}\.0{0,2}2\.[0-9]{1,3}$''',
+    # The placeholder network 10.0.2.x (not the house's), in every padded
+    # spelling, and only these hosts of it: the console 10.0.2.160 (a second
+    # console 10.0.2.161) and the controller 10.0.2.10.
+    '''^0{0,2}10\.0{1,3}\.0{0,2}2\.(?:16[01]|0?10)$''',
+    # RFC 5737 TEST-NET-2 and TEST-NET-3.
+    '''^198\.51\.100\.[0-9]{1,3}$''',
+    '''^203\.0\.113\.[0-9]{1,3}$''',
+    # 0.x.x.x is never a host on a network (RFC 1122 "this network"): the
+    # unspecified address 0.0.0.0, and four-part version numbers such as 0.9.0.1.
+    '''^0\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$''',
+    # 224.0.0.0 and above is never a host on a LAN: multicast (224/4, such as
+    # mDNS's 224.0.0.251 and SSDP's 239.255.255.250, which the console answers
+    # when awake), reserved and broadcast (240/4; 255.255.255.255) and the
+    # netmasks that start with 255.
+    '''^2(?:2[4-9]|[34][0-9]|5[0-5])\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$''',
+    # X.500 attribute types (2.5.4.x, such as commonName 2.5.4.3, which the
+    # tools read from the console's certificate) are object identifiers, not
+    # addresses.
+    '''^2\.5\.4\.[0-9]{1,2}$''',
+    # Textbook values: loopback, 1.2.3.4 and 10.10.10.10.
+    '''^127\.0\.0\.1$''',
+    '''^1\.2\.3\.4$''',
+    '''^10\.10\.10\.10$''',
+    # 169.254.0.0/16 (RFC 3927 link-local) is never a routed LAN host.
+    '''^169\.254\.[0-9]{1,3}\.[0-9]{1,3}$''',
+]
+[[rules.allowlists]]
+description = "The specs' synthetic addresses, in tests only: more hosts of the placeholder networks 10.0.2.x to 10.0.9.x (never the house subnet, which its own rule refuses everywhere), private-range boundaries an address check is tested at, a public resolver as the off-subnet example, and controller version strings (3.4.3.1) that look like addresses"
+condition = "AND"
+paths = [
+    '''^tests/''',
+]
+regexes = [
+    '''^0{0,2}10\.0{1,3}\.0{0,2}[2-9]\.[0-9]{1,3}$''',
+    '''^(?:172\.(?:15|16|31|32)\.[0-9]{1,3}\.[0-9]{1,3}|192\.16[89]\.[0-9]{1,3}\.[0-9]{1,3}|8\.8\.8\.8)$''',
+    '''^[34]\.[0-9]\.[0-9]\.[0-9]{1,2}$''',
+]
+
+# The house subnet (10.0 with third octet 1), in every spelling the Hue
+# project's address research used: dotted decimal with or without zero padding, hexadecimal
+# octets (0x0a.0x00.0x01.0x..), and the three-part short form 10.0.256 to
+# 10.0.511. The prefix itself is public (the Hue repository names it, and
+# tools/gh-discussion.py refuses it); an address in it is not. Nothing is
+# allowlisted.
+[[rules]]
+id = "house-subnet"
+description = "An address in the house subnet (third octet 1 of 10.0), in any spelling"
+regex = '''(?i)\b(?:0{0,2}10\.0{1,3}\.0{0,2}1\.(?:[0-9]{1,3}|0x[0-9a-f]{1,2})|0x0a\.0x0{1,2}\.0x0?1\.0x[0-9a-f]{1,2}|10\.0\.(?:2(?:5[6-9]|[6-9][0-9])|[34][0-9]{2}|5(?:0[0-9]|1[01])))\b'''
+keywords = ["10.", "0x0a"]
+
+# A MAC address, six hex octets joined by colons or by hyphens: the
+# console's, the controller's or any other names a real device (the research
+# identified the console on the LAN by its Microsoft OUI). Allowed: RFC
+# 7042's documentation range 00:00:5e:00:53:00 to 00:00:5e:00:53:ff, the
+# all-zero and broadcast addresses, which name no device either, and three
+# textbook values: 00:11:22:33:44:55; 00:0a:95:9d:68:16, the example of the
+# DriverWorks documentation of C4:SendWOL; and FF:70:79:61:74:76, a test
+# value the author's other projects quote.
+[[rules]]
+id = "mac-address"
+description = "MAC address outside the documentation range 00:00:5e:00:53:xx"
+regex = '''(?i)\b[0-9a-f]{2}(?:(?::[0-9a-f]{2}){5}|(?:-[0-9a-f]{2}){5})\b'''
+[[rules.allowlists]]
+description = "RFC 7042's documentation range, the all-zero and broadcast addresses, and three textbook examples"
+regexes = [
+    '''(?i)^00[:-]00[:-]5e[:-]00[:-]53[:-][0-9a-f]{2}$''',
+    '''^00(?:[:-]00){5}$''',
+    '''(?i)^ff(?:[:-]ff){5}$''',
+    '''^00[:-]11[:-]22[:-]33[:-]44[:-]55$''',
+    '''(?i)^00[:-]0a[:-]95[:-]9d[:-]68[:-]16$''',
+    '''(?i)^ff[:-]70[:-]79[:-]61[:-]74[:-]76$''',
+]
+
+# The same MAC written without separators (twelve hex digits) or in dotted
+# groups of four, on a line that names a MAC address or Wake-on-LAN within 40
+# characters before it. Bare twelve-digit hex is too common to refuse
+# anywhere, so the naming word is required. Allowed as above: the documentation
+# range, all zeros, all ones and the two textbook values.
+[[rules]]
+id = "mac-address-bare"
+description = "MAC address without separators (or in dotted groups), beside a word that names a MAC or Wake-on-LAN"
+regex = '''(?i)(?:\bmac|\bwol\b|sendwol|wake[ _-]?on[ _-]?lan|hwaddr|\bether)[^\r\n]{0,40}?\b([0-9a-f]{12}|[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})\b'''
+secretGroup = 1
+keywords = ["mac", "wol", "wake", "hwaddr", "ether"]
+[[rules.allowlists]]
+description = "RFC 7042's documentation range, the all-zero address and the broadcast address, without separators or dotted"
+regexes = [
+    '''(?i)^00005e0053[0-9a-f]{2}$''',
+    '''(?i)^0000\.5e00\.53[0-9a-f]{2}$''',
+    '''^0{12}$''',
+    '''^0000\.0000\.0000$''',
+    '''(?i)^f{12}$''',
+    '''(?i)^ffff\.ffff\.ffff$''',
+    '''^001122334455$''',
+    '''(?i)^000a959d6816$''',
+]
+
+# The console's Live ID (docs/scaffold-design.md, section 3): 16 hex digits
+# beginning with F, the CN of the certificate in the console's discovery
+# answer and the id Xbox Live lists it by (linkedXboxId), written after a word
+# that names it (Live ID, liveid, console id, Xbox id, linkedXboxId, CN=),
+# with or without a colon, an equals sign, a table bar or a quote between
+# them. It names one console for its whole life and lets anyone signed in to
+# its account address it. Allowed: the placeholder FD00112233445566 alone.
+[[rules]]
+id = "xbox-live-id"
+description = "An Xbox Live ID (16 hex digits beginning F) beside a word that names it, other than the placeholder"
+regex = '''(?i)(?:\blive[ _-]?id|\bliveid|\bconsole[ _-]?id|\bxbox[ _-]?id|\blinkedxboxid|\bcn[ \t]*=)["'`\]]{0,3}[ \t]*(?:[:=|]|=>)?[ \t]*["'`]?[ \t]*(f[0-9a-f]{15})\b'''
+secretGroup = 1
+keywords = ["live", "console", "xbox", "linkedxboxid", "cn"]
+[[rules.allowlists]]
+description = "The placeholder Live ID"
+regexes = [
+    '''(?i)^FD00112233445566$''',
+]
+
+# The console's UUID (the uuid of its discovery answer) and the Azure app's
+# client id, written after a word that names them: one console in one house,
+# and the app registration of one owner. Allowed: the console placeholder
+# DE305D54-75B4-431B-ADB2-EB6B9E546014 (the reference library's own sample)
+# and the nil UUID, which is the client-id placeholder.
+[[rules]]
+id = "xbox-identity"
+description = "A console UUID or Azure client id beside a word that names it, other than the placeholders"
+regex = '''(?i)(?:\buuid|\bdevice[ _-]?id|\bconsole[ _-]?uuid|\bclient[ _-]?id|\bapp(?:lication)?[ _-]?id)["'`\]]{0,3}[ \t]*(?:[:=|]|=>)?[ \t]*["'`]?[ \t]*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b'''
+secretGroup = 1
+keywords = ["uuid", "device", "console", "client", "app"]
+[[rules.allowlists]]
+description = "The console placeholder and the nil UUID"
+regexes = [
+    '''(?i)^DE305D54-75B4-431B-ADB2-EB6B9E546014$''',
+    '''^00000000-0000-0000-0000-000000000000$''',
+]
+
+# Xbox Live and Microsoft account tokens (docs/power-design.md, section 2):
+# the XSTS token of an "Authorization: XBL3.0 x=<uhs>;<token>" header, a
+# Microsoft account refresh token (M.C..., M.R...), an access token of a
+# personal account (opaque base64 beginning "Ew"), and a JWT or JWE (the
+# user and XSTS tokens are JWE, five dot-separated parts beginning "eyJ").
+# Any of them lets its holder act as the signed-in account until it expires
+# (a refresh token for 90 days). The driver keeps them only in the
+# controller's encrypted store; a log, a capture or a test must never hold a
+# real one. The placeholder TEST-TOKEN-NOT-REAL is too short to match, and
+# the design notes' stand-ins (<uhs>;<xsts token>) have no token characters.
+[[rules]]
+id = "xbox-token"
+description = "An Xbox Live or Microsoft account token (XBL3.0 header, M.C refresh token, Ew access token, JWT or JWE)"
+regex = '''(?:(?i:XBL3\.0[ \t]+x=)[^;\s"']{1,64};([A-Za-z0-9._-]{24,})|\b(M\.[A-Z][0-9]{0,3}_[A-Za-z0-9]{2,8}\.[A-Za-z0-9!*$._-]{24,})|\b(Ew[A-Za-z0-9+/]{200,}={0,2})|\b(eyJ[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]*){2,4}))'''
+keywords = ["xbl3.0", "m.", "ew", "eyj"]
+
+# An e-mail address. A support ticket, a pasted log or a vendor document can
+# carry one, and a Microsoft account is one. Allowed: the documentation domains
+# example.com, example.net and example.org (and their subdomains), the
+# reserved names .example, .invalid, .test and .localhost (RFC 2606, RFC
+# 6761), GitHub's noreply addresses and the git@github.com of an SSH remote.
+# Not in .git/: the reflog and the commit message being written name the
+# committer, whose address every commit carries anyway; every other rule
+# still reads .git/.
+[[rules]]
+id = "account-email"
+description = "E-mail address outside the documentation domains"
+regex = '''\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b'''
+keywords = ["@"]
+[[rules.allowlists]]
+description = "Documentation domains, reserved names and GitHub's own addresses"
+regexes = [
+    '''(?i)@(?:[a-z0-9-]+\.)*example\.(?:com|net|org)$''',
+    '''(?i)@(?:[a-z0-9-]+\.)*[a-z0-9-]+\.(?:example|invalid|test|localhost)$''',
+    '''(?i)@users\.noreply\.github\.com$''',
+    '''(?i)^git@github\.com$''',
+]
+[[rules.allowlists]]
+description = "git's own files: the committer's address, which every commit carries"
+paths = [
+    '''^\.git/''',
+]
+
+# A password (a Microsoft account's, or any other) written
+# beside a word that names it: a quoted or backticked value with no space in
+# it after the word, with or without a colon, an equals sign or a table bar
+# between them (code, JSON, Markdown); an unquoted value joined to the word by
+# "=" with nothing around it (an ini line, a URL, a settings dump); or a line
+# that holds nothing but the word, a colon and a value (YAML, a pasted
+# property list). Prose about a password ("no password is needed"), code
+# that reads it from a property or a variable, and a keyword argument inside
+# a call match none of these, nor does a quoted string that a "+" or ".."
+# joins to more: the tests split every refused value they need into pieces
+# that way, as in the author's other projects, so that no whole value is a
+# literal of the source. Allowed: the placeholders (above) and values that
+# are visibly not a password: asterisks, <...>, {...}, %s, $VAR, a type name,
+# and none, empty, null, nil, unset or redacted.
+[[rules]]
+id = "password"
+description = "A password written beside a word that names it (password: \"...\", pwd=..., password = \"...\")"
+regex = '''(?im)(?:(?:password|passwd|passphrase|pwd)["'`\]]{0,3}[ \t]*(?:[:=|]|=>)?[ \t]*(?:"([^"\s]{1,64})"[ \t]*(?:[,;)}\]|#]|--|$)|'([^'\s]{1,64})'[ \t]*(?:[,;)}\]|#]|--|$)|`([^`\s]{1,64})`)|(?:^|[\s?&;])[A-Za-z_.-]{0,24}(?:password|passwd|pwd)=([^\s"'`&;,()\[\]{}]{1,64})(?:[\s&;]|$)|^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?[A-Za-z _-]{0,16}(?:password|passwd|pwd)(?:\*\*)?[ \t]*:(?:\*\*)?[ \t]*([^\s"'`()\[\]{}]{1,64})[ \t]*$)'''
+keywords = ["password", "passwd", "passphrase", "pwd"]
+[[rules.allowlists]]
+description = "Values that name no password"
+regexes = [
+    '''^\*+$''',
+    '''^<[^<>]*>$''',
+    '''^\{[^{}]*\}$''',
+    '''^%[sq]$''',
+    '''^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$''',
+    '''(?i)^(?:none|empty|null|nil|unset|redacted)$''',
+    '''(?i)^(?:str|string|bytes|text)$''',
+]
+
+# A serial number (the console's, the controller's or any other device's),
+# caught only where it is named: after "serial number" (serial no,
+# serial_number, S/N) with or without a colon, an equals sign, a table bar or
+# a quote between them. Allowed: an all-zero value (any length) and a value
+# with no digit, which is a word of prose, not a serial number.
+[[rules]]
+id = "serial-number"
+description = "A serial number written after a word that names it"
+regex = '''(?i)(?:serial[ _-]?(?:number|no\b\.?|num\b)["'`\]]{0,3}[ \t]*(?:[:=|]|=>)?[ \t]*["'`]?|\bS/N\b[ \t]*[:=]?[ \t]*["'`]?)([A-Za-z0-9][A-Za-z0-9-]{4,31})'''
+secretGroup = 1
+keywords = ["serial", "s/n"]
+[[rules.allowlists]]
+description = "All-zero placeholders, and words with no digit"
+regexes = [
+    '''^[0-]+$''',
+    '''^[A-Za-z-]+$''',
+]
+
+# The dev loop's key (docs/dev-loop.md): 64 hex characters, which
+# tools/build.sh --dev writes into the stage of each dev package as
+# common/devkey.lua in the form `return "<key>"`. Its one home is outside the
+# repository (~/.config/c4-xbox-driver/devkey); the dev packages under
+# build/ carry it too, and the allowlist above skips build/. A copy anywhere
+# else in the tree or the history is a finding, whatever the file is called.
+# The tests build their fake keys at run time, so no test vector is a literal
+# of this form.
+[[rules]]
+id = "dev-key"
+description = "The dev loop's key in the form tools/build.sh --dev writes it: return \"<64 hex characters>\""
+regex = '''return\s*\(?\s*["'][0-9a-fA-F]{64}["']'''
+keywords = ["return"]
+
+# A file named after the dev key (devkey, devkey.lua, devkey.lua.bak, any case)
+# outside build/: tools/build.sh refuses one under src/, and .gitignore keeps
+# every devkey.lua out of git; this catches the rest, a copy under tests/ or
+# docs/ say, by its name alone.
+[[rules]]
+id = "dev-key-file"
+description = "A file named devkey* (the dev key file, or a copy of a dev package's common/devkey.lua)"
+path = '''(?i)(?:^|/)devkey[^/]*$'''

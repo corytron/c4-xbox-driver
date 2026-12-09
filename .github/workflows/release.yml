@@ -1,0 +1,876 @@
+# Cut a release or a prerelease (docs/cicd-gitops-design.md, section 5;
+# docs/prerelease-design.md). Two ways in:
+# - a pushed tag, v1.0, v1.1, ... for a release or v1.0-beta.1, ... for a
+#   prerelease: the tag must point at a commit on main, or the run fails before
+#   building anything;
+# - "Run workflow" from main with the version (1.0, or 1.0-beta.1 for a
+#   prerelease): the run builds main's head, then tags it v<version> and pushes
+#   the tag, all in the same run, because a tag pushed with the workflow's own
+#   token starts no second workflow. A release tag is moved when it exists
+#   (later builds of a version move it, docs/release-checklist.md); a
+#   prerelease tag never moves: each beta gets a new number, and a run for a
+#   prerelease tag that exists already fails before building anything.
+# A prerelease needs no release before it: 1.0-beta.1 can be cut while no v1.0
+# exists, and its notes then take the "no stable" lines of
+# .github/prerelease-notes.md (docs/prerelease-design.md, section 7).
+# Every X.Y has its own codename, named in .github/codenames.json before its
+# first build, and the note that says what the name means, in
+# .github/codename-notes.json, which opens the notes: a run for a version whose
+# X.Y has no codename or no note fails in its first job, before anything is
+# built. Both files start empty ({}), so nothing can be released before 1.0
+# has its name and its note.
+# Four jobs, so that no third-party code runs where the write token or the
+# signing identity is (the Hue project's security review of 2026-10-25, finding
+# 11; docs/cicd-gitops-design.md, section 5.4), and no luarocks code touches
+# the tree that is packaged (the Hue project's security review of 2026-11-13,
+# I-3: a rock is pinned by name and version, not by content):
+# - tag (contents: read): work out the tag, check that it is built from main
+#   and that its X.Y has a codename and a codename note, with git and the
+#   runner's own python3 alone, before anything else runs;
+# - test (contents: read): lint and test with the pinned luarocks tools; it
+#   hands nothing on;
+# - build (contents: read, no id-token, no GH_TOKEN; after test): a fresh
+#   checkout on a fresh runner with no rock installed, build one package per
+#   src/<driver>/driver.xml with the pinned packager, check
+#   build/manifest.json against the packages, this commit and the tag, write
+#   SHA256SUMS.txt and the notes, and hand the packages, SHA256SUMS.txt, the
+#   manifest and the notes over as a workflow artifact;
+# - publish (contents: write, id-token: write, attestations: write; nothing
+#   but actions/* pinned by SHA, git, gh and short python3 steps of its own):
+#   check out this run's commit without credentials, download and re-check
+#   those files against it, compare every file in every package with that
+#   commit's tree, refuse to change a prerelease that was published from
+#   another commit, sign a build-provenance attestation for the packages
+#   (Sigstore, stored on GitHub), push the tag (dispatch only), and attach the
+#   packages, the checksums, the manifest, the attestation bundle and its
+#   in-toto envelope to the GitHub release of the tag. GH_TOKEN is set only on
+#   the steps that call gh or push the tag.
+# The packages are named in one place, the src/<driver>/ directories that hold a
+# driver.xml (docs/prerelease-design.md, section 2; today one, xbox_series_x):
+# build/manifest.json lists them, every check below takes the list from it, and
+# both jobs check that list against those directories of the commit. The
+# release's title and notes come from CHANGELOG.md on every run
+# (docs/changelog-design.md): the notes' first heading without its "(build N)"
+# is a release's title (1.0 "<codename>"), and the whole heading a
+# prerelease's (1.0 beta 1 "<codename>" (build 42)). The release is created
+# when it does not exist yet, otherwise its title and notes are set again, and
+# a tag that moves replaces every attached file (--clobber). A new release
+# becomes Latest (GitHub's default); a prerelease is created with --prerelease
+# --latest=false and is never Latest.
+# Ported from corytron/c4-appletv-companion@4f065da .github/workflows/release.yml.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version: 1.0 releases the head of main as v1.0, moving the tag if it exists; 1.0-beta.1 publishes it as the prerelease v1.0-beta.1, a new tag every time, with or without a release before it. Its X.Y needs a codename in .github/codenames.json and its note in .github/codename-notes.json'
+        required: true
+        type: string
+
+permissions: {}
+
+# One release run at a time: the uploads of two tags must not interleave.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Check the tag, its codename and that it is built from main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # check out the repository; this job can change nothing on GitHub
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+    steps:
+      - name: Check out the repository with its full history and tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Runs before any third-party code: a refusal here ends the run, and
+      # every other job needs this one.
+      - name: Work out the tag and check that it is built from main
+        id: tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          VERSION_INPUT: ${{ inputs.version }}
+        run: |
+          case "$EVENT_NAME" in
+            workflow_dispatch)
+              if [[ "$REF" != refs/heads/main ]]; then
+                echo "::error::Run this workflow from main, not from $REF_NAME: releases are built from main only"
+                exit 1
+              fi
+              if [[ ! "$VERSION_INPUT" =~ ^[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?$ ]]; then
+                echo "::error::The version must look like 1.0, or 1.0-beta.1 for a prerelease, not '$VERSION_INPUT'"
+                exit 1
+              fi
+              tag="v$VERSION_INPUT"
+              # A prerelease tag never moves (docs/prerelease-design.md,
+              # section 1): each beta gets a new number, so a dispatch for one
+              # that exists ends here, before anything is built.
+              if [[ "$tag" == *-beta.* ]]; then
+                found=0
+                git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null || found=$?
+                case "$found" in
+                  0)
+                    echo "::error::$tag exists already: a prerelease tag never moves; run the workflow with the next beta number"
+                    exit 1
+                    ;;
+                  2) ;;
+                  *)
+                    echo "::error::Could not ask origin whether $tag exists (git ls-remote exited $found)"
+                    exit 1
+                    ;;
+                esac
+              fi
+              ;;
+            push)
+              tag="$REF_NAME"
+              if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?$ ]]; then
+                echo "::error::Release tags look like v1.0, or v1.0-beta.1 for a prerelease (docs/release-checklist.md, Naming), not '$tag'"
+                exit 1
+              fi
+              git fetch --no-tags origin main
+              if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+                echo "::error::$tag points at $GITHUB_SHA, which is not on main: releases are built from main only"
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::Unexpected event $EVENT_NAME"
+              exit 1
+              ;;
+          esac
+          prerelease=false
+          if [[ "$tag" == *-beta.* ]]; then
+            prerelease=true
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          echo "Building $tag from $GITHUB_SHA"
+
+      # A version whose X.Y .github/codenames.json does not name is never
+      # built (docs/release-checklist.md, Naming), nor one whose codename has
+      # no note in .github/codename-notes.json, the first paragraph of the
+      # notes (docs/changelog-design.md, section 1). A beta takes the codename
+      # and the note of its X.Y. tools/changelog.py checks the name's form, its
+      # use in CHANGELOG.md and the note's rules again in the build. python3 -I
+      # imports nothing from the checkout; the note itself is not printed.
+      - name: Check that the version's X.Y has a codename and a codename note
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          python3 -I - "$TAG" <<'PY'
+          import json, re, sys
+          tag = sys.argv[1]
+          release = re.fullmatch(r"v([0-9]+\.[0-9]+)(?:-beta\.[1-9][0-9]*)?", tag).group(1)
+          def read(path):
+              try:
+                  with open(path, encoding="utf-8") as f:
+                      return json.load(f)
+              except (OSError, ValueError) as error:
+                  print(f"::error::{path} cannot be read: {error}")
+                  sys.exit(1)
+          names = read(".github/codenames.json")
+          name = names.get(release) if isinstance(names, dict) else None
+          if not isinstance(name, str) or not name.strip():
+              print(
+                  f"::error::{release} has no codename in .github/codenames.json: every X.Y gets its own there before its first build (docs/release-checklist.md, Naming)"
+              )
+              sys.exit(1)
+          notes = read(".github/codename-notes.json")
+          note = notes.get(release) if isinstance(notes, dict) else None
+          if not isinstance(note, str) or not note.strip():
+              print(
+                  f"::error::{release} \"{name}\" has no note in .github/codename-notes.json: what each X.Y's codename means is written there with the name, before its first build, and opens the notes (docs/changelog-design.md)"
+              )
+              sys.exit(1)
+          print(f"{tag}: {release} is \"{name}\", with its codename note")
+          PY
+
+  # The luarocks tools run here and nowhere else: whatever a rock does to this
+  # runner's checkout, the build job below starts from a fresh one.
+  test:
+    name: Lint and test (Lua 5.1)
+    needs: tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read # check out the repository; this job can change nothing on GitHub
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The same pinned rocks as ci.yml (the reasons, and how to move a pin,
+      # are written there): every rock at an exact version, its dependencies
+      # included, with --deps-mode=none so that luarocks fetches nothing this
+      # list does not name. libssl-dev is for lua-openssl, the step after.
+      - name: Install Lua 5.1, luarocks and the pinned rocks
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.1 liblua5.1-0-dev luarocks libssl-dev
+          rock() { sudo luarocks --lua-version=5.1 install --deps-mode=none "$1" "$2"; }
+          rock argparse 0.7.2-1
+          rock luafilesystem 1.9.0-1
+          rock luacheck 1.2.0-1
+          rock dkjson 2.11-1
+          rock lua_cliargs 3.0.2-1
+          rock luasystem 0.7.1-1
+          rock say 1.4.1-3
+          rock luassert 1.9.0-1
+          rock lua-term 0.8-1
+          rock penlight 1.15.0-1
+          rock mediator_lua 1.1.2-0
+          rock busted 2.3.0-1
+
+      # As in ci.yml: lua-openssl 0.8.5 for the crypto specs, from its source
+      # rock pinned by sha256 in tools/setup-checks.sh.
+      - name: Install lua-openssl 0.8.5 (its source rock pinned by sha256)
+        run: tools/setup-checks.sh --lua-openssl
+
+      - name: Lint, test and Lua limits (luacheck, busted, luac5.1)
+        run: tools/check.sh --strict --only lua-lint lua-test lua-limits
+
+  # Packaging, on a runner where no rock was ever installed (I-3): the
+  # distribution's lxml, the pinned packager and the repository's own tools.
+  build:
+    name: Build the packages
+    needs: [tag, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read # check out the repository; this job can change nothing on GitHub
+    steps:
+      - name: Check out the repository with its full history and tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The build number is the commit count; a shallow checkout would stamp 1.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # dp3/driverpackager.py imports lxml; nothing else beyond the stdlib.
+      - name: Install the packager's Python dependency (lxml)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-lxml
+
+      # The packager runs in Build, so it is pinned to a reviewed commit: the
+      # same commit as in ci.yml, where how to move it is written.
+      - name: Fetch Snap One's driver packager at the reviewed commit
+        env:
+          PACKAGER_SHA: 16eef8beb70303606f066524cda516b2aa7ce38d
+        run: |
+          dir="$RUNNER_TEMP/drivers-driverpackager"
+          git init -q "$dir"
+          git -C "$dir" remote add origin https://github.com/snap-one/drivers-driverpackager
+          git -C "$dir" fetch -q --depth 1 origin "$PACKAGER_SHA"
+          git -C "$dir" checkout -q FETCH_HEAD
+          test "$(git -C "$dir" rev-parse HEAD)" = "$PACKAGER_SHA"
+
+      # tools/build.sh names this tag in build/manifest.json and renders the
+      # changelog of the Documentation tab as this release or prerelease:
+      # told, not found with git describe, which could pick either of two tags
+      # on one commit (a prerelease and the release cut from it). Its heading
+      # takes the codename .github/codenames.json gives the version's X.Y,
+      # which the tag job has checked; tools/changelog.py checks it again.
+      - name: Build
+        env:
+          C4_XBOX_RELEASE_TAG: ${{ needs.tag.outputs.tag }}
+        run: DP3="$RUNNER_TEMP/drivers-driverpackager/dp3/driverpackager.py" tools/build.sh
+
+      # docs/release-checklist.md, section 0: every package carries LICENSE and
+      # NOTICE. The packages are the ones build/manifest.json names, which must
+      # be the src/<driver>/driver.xml directories of this commit
+      # (docs/prerelease-design.md, section 2). SHA256SUMS.txt is what deploy.py
+      # and the install brief verify against; manifest.json
+      # (docs/cicd-gitops-design.md, section 5.2) must describe these packages,
+      # this commit and this tag.
+      - name: Check the packages, write SHA256SUMS.txt and check the manifest
+        id: packages
+        env:
+          TAG: ${{ needs.tag.outputs.tag }}
+        run: |
+          python3 -I - "$TAG" <<'PY'
+          import hashlib, json, os, re, subprocess, sys, zipfile
+          tag = sys.argv[1]
+          tree = subprocess.check_output(["git", "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", "src"], text=True)
+          found = (re.fullmatch(r"src/([^/]+)/driver\.xml", path) for path in tree.split("\0"))
+          expected = sorted(match.group(1) + ".c4z" for match in found if match)
+          with open("build/manifest.json", encoding="utf-8") as f:
+              m = json.load(f)
+          count = int(subprocess.check_output(["git", "rev-list", "--count", "HEAD"], text=True))
+          head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          problems = []
+          if m.get("schema") != 1:
+              problems.append("schema is not 1")
+          if m.get("tag") != tag:
+              problems.append(f"tag {m.get('tag')!r} is not {tag}")
+          if m.get("version") != tag[1:]:
+              problems.append(f"version {m.get('version')!r} is not {tag[1:]}")
+          if m.get("build") != count:
+              problems.append(f"build {m.get('build')!r} is not the commit count {count}")
+          if m.get("commit") != head:
+              problems.append(f"commit {m.get('commit')!r} is not HEAD {head}")
+          if m.get("dev") is not False:
+              problems.append("dev is not false: a development build is never released")
+          packages = m.get("packages") if isinstance(m.get("packages"), dict) else {}
+          names = sorted(packages)
+          if not names or names != expected:
+              problems.append(f"packages {names} are not those of this commit's src/*/driver.xml directories, {expected}")
+          for name in names:
+              if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]*\.c4z", name):
+                  problems.append(f"{name!r} is not a package name")
+                  continue
+              path = os.path.join("build", name)
+              if not os.path.isfile(path):
+                  problems.append(f"{name} is missing")
+                  continue
+              with open(path, "rb") as f:
+                  data = f.read()
+              try:
+                  with zipfile.ZipFile(path) as z:
+                      entries = set(z.namelist())
+              except zipfile.BadZipFile:
+                  problems.append(f"{name} is not a zip file")
+                  continue
+              for required in ("LICENSE", "NOTICE"):
+                  if required not in entries:
+                      problems.append(f"{name} lacks {required} (Apache License 2.0, section 4)")
+              entry = packages[name] if isinstance(packages[name], dict) else {}
+              if entry.get("sha256") != hashlib.sha256(data).hexdigest():
+                  problems.append(f"{name}: sha256 differs from the file")
+              if entry.get("bytes") != len(data):
+                  problems.append(f"{name}: bytes differs from the file")
+          if problems:
+              sys.exit("build/manifest.json: " + "; ".join(problems))
+          with open("build/SHA256SUMS.txt", "w", encoding="utf-8") as f:
+              for name in names:
+                  f.write(f"{packages[name]['sha256']}  {name}\n")
+          with open("build/SHA256SUMS.txt", encoding="utf-8") as f:
+              print(f.read(), end="")
+          # The packages' paths, one a line, for the artifact upload below.
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write("paths<<PATHS_END\n" + "\n".join("build/" + name for name in names) + "\nPATHS_END\n")
+          print(f"manifest.json: build {m['build']}, {tag}, commit {m['commit'][:12]}, packages {', '.join(names)}")
+          PY
+
+      # The release's notes are written from CHANGELOG.md on every run
+      # (docs/changelog-design.md): the template .github/release-notes.md with
+      # this build's changes (the Unreleased entry) and the earlier builds of
+      # the version, or for a prerelease .github/prerelease-notes.md with the
+      # same entry and the release it follows, or before the first release the
+      # template's "no stable" lines (docs/prerelease-design.md, section 3). A
+      # run whose Unreleased entry is empty fails here.
+      - name: Write the release notes from CHANGELOG.md
+        env:
+          TAG: ${{ needs.tag.outputs.tag }}
+          PRERELEASE: ${{ needs.tag.outputs.prerelease }}
+        run: |
+          template=.github/release-notes.md
+          if [[ "$PRERELEASE" == true ]]; then
+            template=.github/prerelease-notes.md
+          fi
+          python3 -I tools/changelog.py notes --file CHANGELOG.md --template "$template" \
+            --version "${TAG#v}" --build "$(git rev-list --count HEAD)" --date "$(date -u +%F)" \
+            > build/release-notes.md
+          cat build/release-notes.md
+
+      - name: Hand the packages and the release files to the publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xbox-drivers-${{ needs.tag.outputs.tag }}-build
+          # The packages build/manifest.json names, one path a line.
+          path: |
+            ${{ steps.packages.outputs.paths }}
+            build/SHA256SUMS.txt
+            build/manifest.json
+            build/release-notes.md
+          if-no-files-found: error
+
+  publish:
+    name: Attest the packages and publish the release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # push the tag (dispatch), create the release, upload its assets
+      discussions: write # the release's Announcements discussion, opened from its notes
+      id-token: write # Sigstore signing certificate for the attestation
+      attestations: write # store the attestation on GitHub
+    steps:
+      # From the event itself, not from the build job's outputs: of what the
+      # build job's tools could have touched, this job takes only the files,
+      # and checks them below.
+      - name: Work out the tag
+        id: tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          VERSION_INPUT: ${{ inputs.version }}
+        run: |
+          case "$EVENT_NAME" in
+            workflow_dispatch)
+              if [[ "$REF" != refs/heads/main ]]; then
+                echo "::error::Run this workflow from main, not from $REF_NAME: releases are built from main only"
+                exit 1
+              fi
+              tag="v$VERSION_INPUT"
+              ;;
+            push)
+              tag="$REF_NAME"
+              ;;
+            *)
+              echo "::error::Unexpected event $EVENT_NAME"
+              exit 1
+              ;;
+          esac
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?$ ]]; then
+            echo "::error::Release tags look like v1.0, or v1.0-beta.1 for a prerelease (docs/release-checklist.md, Naming), not '$tag'"
+            exit 1
+          fi
+          prerelease=false
+          if [[ "$tag" == *-beta.* ]]; then
+            prerelease=true
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          echo "Publishing $tag from $GITHUB_SHA"
+
+      # This run's commit alone, checked out without credentials: the package
+      # list is checked against its src/*/driver.xml directories, every
+      # packaged file against its tree, and the dispatch path tags it. Nothing
+      # in it is run.
+      - name: Check out this run's commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the files of the build job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: xbox-drivers-${{ steps.tag.outputs.tag }}-build
+          path: build
+
+      # The build job ran third-party tools, so what it handed over is checked
+      # here with the runner's own tools before anything is signed: exactly
+      # one package per src/<driver>/driver.xml directory of this run's commit,
+      # SHA256SUMS.txt, the manifest and the notes; every package as
+      # SHA256SUMS.txt and the manifest describe it; a manifest naming these
+      # packages, this tag and this run's commit. python3 -I imports nothing
+      # from the checkout or the downloaded files.
+      - name: Check the files before signing them
+        id: check
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          python3 -I - "$TAG" "$GITHUB_SHA" <<'PY'
+          import hashlib, json, os, re, subprocess, sys
+          tag, commit = sys.argv[1], sys.argv[2]
+          tree = subprocess.check_output(["git", "ls-tree", "-r", "-z", "--name-only", commit, "--", "src"], text=True)
+          found = (re.fullmatch(r"src/([^/]+)/driver\.xml", path) for path in tree.split("\0"))
+          names = sorted(match.group(1) + ".c4z" for match in found if match)
+          if not names or not all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]*\.c4z", name) for name in names):
+              sys.exit(f"this commit's src/*/driver.xml directories give no usable package names: {names}")
+          listing = sorted(
+              os.path.relpath(os.path.join(root, entry), "build")
+              for root, dirs, files in os.walk("build")
+              for entry in dirs + files
+          )
+          wanted = sorted(names + ["SHA256SUMS.txt", "manifest.json", "release-notes.md"])
+          if listing != wanted:
+              sys.exit(f"the build job handed over {listing}, not the packages, SHA256SUMS.txt, the manifest and the notes: {wanted}")
+          with open("build/SHA256SUMS.txt", encoding="utf-8") as f:
+              sums = [line.split() for line in f if line.strip()]
+          with open("build/manifest.json", encoding="utf-8") as f:
+              m = json.load(f)
+          problems = []
+          listed = sorted(fields[-1] for fields in sums)
+          if listed != names or any(len(fields) != 2 for fields in sums):
+              problems.append(f"SHA256SUMS.txt lists {listed}, not the packages {names}")
+          packages = m.get("packages") if isinstance(m.get("packages"), dict) else {}
+          if sorted(packages) != names:
+              problems.append(f"packages {sorted(packages)} are not the packages {names}")
+          if m.get("schema") != 1:
+              problems.append("schema is not 1")
+          if m.get("tag") != tag or m.get("version") != tag[1:]:
+              problems.append(f"tag {m.get('tag')!r} / version {m.get('version')!r} is not {tag}")
+          if m.get("commit") != commit:
+              problems.append(f"commit {m.get('commit')!r} is not this run's {commit}")
+          if m.get("dev") is not False:
+              problems.append("dev is not false: a development build is never released")
+          if not isinstance(m.get("build"), int) or m["build"] <= 0:
+              problems.append(f"build {m.get('build')!r} is not a positive integer")
+          for name in names:
+              entry = packages.get(name) if isinstance(packages.get(name), dict) else {}
+              with open(os.path.join("build", name), "rb") as f:
+                  data = f.read()
+              digest = hashlib.sha256(data).hexdigest()
+              if [fields[0] for fields in sums if fields[-1] == name] != [digest]:
+                  problems.append(f"{name} differs from its line in SHA256SUMS.txt")
+              if entry.get("sha256") != digest or entry.get("bytes") != len(data):
+                  problems.append(f"{name} differs from its entry in packages")
+          if problems:
+              sys.exit("build/manifest.json: " + "; ".join(problems))
+          # The package list for the steps below: names on one line, paths one a line.
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write("packages=" + " ".join(names) + "\n")
+              f.write("paths<<PATHS_END\n" + "\n".join("build/" + name for name in names) + "\nPATHS_END\n")
+          print(f"checked: {tag}, build {m['build']}, commit {commit[:12]}, packages {', '.join(names)}")
+          PY
+          cd build
+          sha256sum --check --strict SHA256SUMS.txt
+
+      # The packages against the source, file by file, with the runner's own
+      # python3 and git (from the Modern Forms project's Release workflow;
+      # docs/cicd-gitops-design.md, section 5.4): every file of every package
+      # must be the file of this run's commit it was built from (src/<driver>/
+      # at the top, src/common/ as common/, LICENSE and NOTICE), and every such
+      # file must be there, but for what a release leaves out (devloop*,
+      # devkey*, devcmds*) and what the build changes or adds on purpose:
+      # driver.xml without its DEV-ONLY blocks and with dp3's <version> (the
+      # build number) and <modified>, compared as XML; the manual with the
+      # changelog where its <!-- CHANGELOG --> line was, which may hold no
+      # script; common/build_version.lua, the build number; and
+      # common/build_kind.lua, which says "release" (a development build's
+      # says "dev" and its Driver Version reads "<build>-dev"; the Hue
+      # project's security review of 2026-11-13, I-4). No package may hold a
+      # link, a name twice, a DEV-ONLY marker in a .lua or .xml file, or
+      # anything that opens the Lua command window (AllowExecute(true) in its
+      # spellings, or gIsDevelopmentVersionOfDriver); the call that locks it,
+      # pcall(C4.AllowExecute, C4, false), passes. So whatever ran in the build
+      # job, nothing reaches the release that this commit does not hold.
+      - name: Compare every packaged file with this run's commit
+        env:
+          PACKAGES: ${{ steps.check.outputs.packages }}
+        run: |
+          python3 -I - "$GITHUB_SHA" "$PACKAGES" <<'PY'
+          import json, os, re, stat, subprocess, sys, zipfile
+          import xml.etree.ElementTree as ET
+          commit, names = sys.argv[1], sys.argv[2].split()
+          with open("build/manifest.json", encoding="utf-8") as f:
+              build = json.load(f)["build"]
+          DEV_ONLY = re.compile(r"(?i)^(?:devloop|devkey|devcmds)")
+          OPENS_WINDOW = re.compile(rb"AllowExecute\s*\(\s*(?:C4\s*,\s*)?true|AllowExecute\s*,\s*C4\s*,\s*true|gIsDevelopmentVersionOfDriver")
+          ACTIVE = re.compile(rb"(?i)<\s*(?:script|iframe|object|embed)\b|javascript:")
+          # The files the build writes into common/ and what each must say.
+          GENERATED = {
+              "common/build_version.lua": f'return "{build}"\n'.encode(),
+              "common/build_kind.lua": b'return "release"\n',
+          }
+          def git(*args):
+              return subprocess.run(["git", *args], check=True, capture_output=True).stdout
+          tree = {}
+          for record in git("ls-tree", "-r", "-z", "--full-tree", commit).split(b"\0"):
+              if record:
+                  meta, path = record.split(b"\t", 1)
+                  mode, _kind, oid = meta.decode().split()
+                  tree[path.decode("utf-8")] = (mode, oid)
+          def blob(path):
+              return git("cat-file", "blob", tree[path][1])
+          def strip_dev_only(data):
+              kept, skip = [], False
+              for line in data.splitlines(keepends=True):
+                  if b"<!-- DEV-ONLY BEGIN" in line:
+                      skip = True
+                  if not skip:
+                      kept.append(line)
+                  if b"<!-- DEV-ONLY END -->" in line:
+                      skip = False
+              return b"".join(kept)
+          def canonical(data, stamp=None):
+              root = ET.fromstring(data)
+              for tag, value in (stamp or {}).items():
+                  element = root.find(tag)
+                  if element is not None:
+                      element.text = value
+              return ET.canonicalize(ET.tostring(root, encoding="unicode"))
+          problems = []
+          for name in names:
+              driver = name[: -len(".c4z")]
+              expected = {"LICENSE": "LICENSE", "NOTICE": "NOTICE"}
+              for path, (mode, _oid) in sorted(tree.items()):
+                  for prefix, mount in ((f"src/{driver}/", ""), ("src/common/", "common/")):
+                      if not path.startswith(prefix):
+                          continue
+                      inside = mount + path[len(prefix):]
+                      if mode == "120000":
+                          problems.append(f"{path} is a symbolic link in {commit[:12]}")
+                      elif not any(DEV_ONLY.match(part) for part in inside.split("/")):
+                          expected[inside] = path
+              for generated in GENERATED:
+                  expected[generated] = None
+              with zipfile.ZipFile(os.path.join("build", name)) as z:
+                  infos = z.infolist()
+                  seen = [info.filename for info in infos]
+                  for twice in sorted({entry for entry in seen if seen.count(entry) > 1}):
+                      problems.append(f"{name}: {twice} is in it more than once")
+                  for info in infos:
+                      if stat.S_ISLNK(info.external_attr >> 16):
+                          problems.append(f"{name}: {info.filename} is a symbolic link")
+                      if any(DEV_ONLY.match(part) for part in info.filename.split("/")):
+                          problems.append(f"{name}: {info.filename} is a development-only file")
+                  for extra in sorted(set(seen) - set(expected)):
+                      problems.append(f"{name}: {extra} is not a file of {commit[:12]} that the package carries")
+                  for missing in sorted(set(expected) - set(seen)):
+                      problems.append(f"{name}: {missing} is missing")
+                  for entry in sorted(set(seen) & set(expected)):
+                      data, source = z.read(entry), expected[entry]
+                      if entry.endswith((".lua", ".xml")):
+                          if OPENS_WINDOW.search(data):
+                              problems.append(f"{name}: {entry} opens the Lua command window")
+                          if b"DEV-ONLY" in data:
+                              problems.append(f"{name}: {entry} carries a DEV-ONLY marker")
+                      if entry in GENERATED:
+                          if data != GENERATED[entry]:
+                              problems.append(f"{name}: {entry} is not {GENERATED[entry].decode().strip()}")
+                      elif entry == "driver.xml":
+                          try:
+                              stamp = {tag: ET.fromstring(data).findtext(tag) for tag in ("version", "modified")}
+                              same = canonical(strip_dev_only(blob(source)), stamp) == canonical(data)
+                          except ET.ParseError as error:
+                              problems.append(f"{name}: {entry} does not parse: {error}")
+                              continue
+                          if stamp["version"] != str(build):
+                              problems.append(f"{name}: {entry} has the version {stamp['version']!r}, not {build}")
+                          if not same:
+                              problems.append(f"{name}: {entry} differs from {source} beyond the DEV-ONLY blocks, <version> and <modified>")
+                      elif entry == "www/documentation.html":
+                          before, marker, after = blob(source).partition(b"<!-- CHANGELOG -->")
+                          fits = marker and len(data) >= len(before) + len(after) and data.startswith(before) and data.endswith(after)
+                          if not fits:
+                              problems.append(f"{name}: {entry} differs from {source} beyond its changelog")
+                          elif ACTIVE.search(data[len(before) : len(data) - len(after)]):
+                              problems.append(f"{name}: the changelog in {entry} holds a script")
+                      elif data != blob(source):
+                          problems.append(f"{name}: {entry} differs from {source}")
+              print(f"{name}: {len(seen)} files, each the file of {commit[:12]} it was built from")
+          if problems:
+              sys.exit("the packages are not what this commit builds:\n  " + "\n  ".join(problems))
+          PY
+
+      # A prerelease never changes once published (docs/prerelease-design.md,
+      # section 1). When its release exists, only a run of the commit it was
+      # published from may go on, which is a run that failed half-way and runs
+      # again; a prerelease tag moved by hand ends here, before anything is
+      # signed.
+      - name: Check that a published prerelease came from this commit (prerelease only)
+        if: steps.tag.outputs.prerelease == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' \
+              > "$RUNNER_TEMP/assets.txt" 2> "$RUNNER_TEMP/view.txt"; then
+            if grep -qx 'release not found' "$RUNNER_TEMP/view.txt"; then
+              echo "$TAG has no release yet"
+              exit 0
+            fi
+            cat "$RUNNER_TEMP/view.txt" >&2
+            exit 1
+          fi
+          if ! grep -qx manifest.json "$RUNNER_TEMP/assets.txt"; then
+            echo "$TAG has a release without manifest.json (a run stopped before its upload): the files are attached again"
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/published"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern manifest.json --dir "$RUNNER_TEMP/published"
+          published="$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("commit"))' \
+            "$RUNNER_TEMP/published/manifest.json")"
+          if [[ "$published" != "$GITHUB_SHA" ]]; then
+            echo "::error::The prerelease $TAG was published from $published, not from $GITHUB_SHA: a prerelease never changes; release the next beta number instead"
+            exit 1
+          fi
+          echo "$TAG was published from this commit before (this run goes on after a failure): the files are attached again"
+
+      # SLSA build provenance for the packages, signed through Sigstore with
+      # this job's identity (the certificate names
+      # .github/workflows/release.yml and this run's commit) and stored on
+      # GitHub, where `gh attestation verify --signer-workflow` and
+      # tools/deploy.py check it. The bundle is also attached to the release
+      # as attestations.sigstore.json for verifiers without a recent gh and
+      # for Scorecard's Signed-Releases.
+      - name: Attest the build provenance of the packages
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          # The packages build/manifest.json names, one path a line (checked above).
+          subject-path: ${{ steps.check.outputs.paths }}
+
+      - name: Keep the attestation bundle next to the packages
+        env:
+          BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          cp "$BUNDLE_PATH" build/attestations.sigstore.json
+          test -s build/attestations.sigstore.json
+          ls -l build/attestations.sigstore.json
+
+      # The same provenance as SLSA's in-toto JSON lines: the bundle's DSSE
+      # envelope (an in-toto v1 statement with the SLSA provenance v1 of every
+      # package), one compact JSON line per envelope. Scorecard's
+      # Signed-Releases check scores a release with an *.intoto.jsonl asset 10,
+      # with the Sigstore bundle alone 8. Checked first: the envelope must name
+      # exactly the packages with their digests.
+      - name: Write the provenance as xbox-drivers.intoto.jsonl
+        env:
+          PACKAGES: ${{ steps.check.outputs.packages }}
+        run: |
+          python3 -I - "$PACKAGES" <<'PY'
+          import base64, hashlib, json, sys
+          names = sys.argv[1].split()
+          with open("build/attestations.sigstore.json", encoding="utf-8") as f:
+              text = f.read()
+          try:
+              bundles = [json.loads(text)]
+          except ValueError:
+              bundles = [json.loads(line) for line in text.splitlines() if line.strip()]
+          envelopes = [bundle["dsseEnvelope"] for bundle in bundles]
+          covered = {}
+          for envelope in envelopes:
+              if envelope.get("payloadType") != "application/vnd.in-toto+json":
+                  sys.exit(f"unexpected payloadType {envelope.get('payloadType')!r}")
+              statement = json.loads(base64.b64decode(envelope["payload"]))
+              if statement.get("predicateType") != "https://slsa.dev/provenance/v1":
+                  sys.exit(f"unexpected predicateType {statement.get('predicateType')!r}")
+              for subject in statement.get("subject") or []:
+                  covered[subject["name"]] = subject["digest"]["sha256"]
+          wanted = {}
+          for name in names:
+              with open(f"build/{name}", "rb") as f:
+                  wanted[name] = hashlib.sha256(f.read()).hexdigest()
+          if not names or covered != wanted:
+              sys.exit(f"the provenance names {sorted(covered)}, not exactly the packages {names} and their digests")
+          with open("build/xbox-drivers.intoto.jsonl", "w", encoding="utf-8") as f:
+              for envelope in envelopes:
+                  f.write(json.dumps(envelope, separators=(",", ":")) + "\n")
+          print(f"xbox-drivers.intoto.jsonl: {len(envelopes)} envelope(s) for {', '.join(names)}")
+          PY
+
+      - name: Keep the release files as a workflow artifact too
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xbox-drivers-${{ steps.tag.outputs.tag }}
+          path: |
+            ${{ steps.check.outputs.paths }}
+            build/SHA256SUMS.txt
+            build/manifest.json
+            build/attestations.sigstore.json
+            build/xbox-drivers.intoto.jsonl
+          if-no-files-found: error
+
+      # Only now, with the packages built, checked and attested, does the
+      # dispatch path tag the commit, so that a run that fails earlier leaves
+      # the tags where they were. A release tag is moved (--force). A
+      # prerelease tag is created and never moved (docs/prerelease-design.md,
+      # section 1): pushed without --force, so a tag that exists refuses the
+      # push, and one that already names this commit (this job runs again after
+      # a failure) is left as it is. The checkout kept no credentials: the push
+      # authenticates with the workflow's token in the same header
+      # actions/checkout would have configured. The tag ruleset must let GitHub
+      # Actions create and update v* tags (docs/cicd-gitops-design.md, section 5.3).
+      - name: Tag this run's commit and push the tag (dispatch only)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          header="http.https://github.com/.extraheader=AUTHORIZATION: basic $auth"
+          if [[ "$PRERELEASE" == true ]]; then
+            existing="$(git -c "$header" ls-remote origin "refs/tags/$TAG^{}" | cut -f1)"
+            if [[ -z "$existing" ]]; then
+              existing="$(git -c "$header" ls-remote origin "refs/tags/$TAG" | cut -f1)"
+            fi
+            if [[ -z "$existing" ]]; then
+              git tag -a "$TAG" -m "Release ${TAG#v}" "$GITHUB_SHA"
+              git -c "$header" push origin "refs/tags/$TAG"
+            elif [[ "$existing" == "$GITHUB_SHA" ]]; then
+              echo "$TAG already names $GITHUB_SHA (this job runs again after a failure): left as it is"
+            else
+              echo "::error::$TAG exists and names $existing, not $GITHUB_SHA: a prerelease tag never moves"
+              exit 1
+            fi
+          else
+            git tag -f -a "$TAG" -m "Release ${TAG#v}" "$GITHUB_SHA"
+            git -c "$header" push --force origin "refs/tags/$TAG"
+          fi
+          echo "$TAG now points at $(git ls-remote origin "refs/tags/$TAG^{}" | cut -f1)"
+
+      - name: Create the release if it does not exist, then attach the files
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
+          PACKAGES: ${{ steps.check.outputs.packages }}
+        run: |
+          build="$(python3 -I -c 'import json; print(json.load(open("build/manifest.json"))["build"])')"
+          # Title and notes come from CHANGELOG.md through the notes file: a
+          # release's first heading reads '## <version> "<codename>" (build N)'
+          # and its title is that text without the build; a prerelease's reads
+          # '## X.Y beta N "<codename>" (build N)' and is its title as it is
+          # (docs/prerelease-design.md, section 3). Both are set on every run,
+          # so a moved tag never leaves notes written for an earlier build.
+          if [[ "$PRERELEASE" == true ]]; then
+            version="${TAG#v}"
+            title="$(sed -nE '1s/^## (.* \(build [0-9]+\))$/\1/p' build/release-notes.md)"
+            if [[ "$title" != "${version%-beta.*} beta ${version##*-beta.} \""* ]]; then
+              echo "::error::build/release-notes.md does not start with the heading of the prerelease $TAG: '$title'"
+              exit 1
+            fi
+          else
+            title="$(sed -nE '1s/^## (.*) \(build [0-9]+\)$/\1/p' build/release-notes.md)"
+          fi
+          if [[ -z "$title" ]]; then
+            echo "::error::build/release-notes.md does not start with the release heading"
+            exit 1
+          fi
+          read -r -a packages <<< "$PACKAGES"
+          if [[ ${#packages[@]} -eq 0 ]]; then
+            echo "::error::No packages to attach"
+            exit 1
+          fi
+          files=()
+          for name in "${packages[@]}"; do
+            files+=("build/$name")
+          done
+          existed=true
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            existed=false
+            if [[ "$PRERELEASE" == true ]]; then
+              # Never Latest: releases/latest and the README's download links
+              # keep serving the stable release.
+              gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
+                --discussion-category Announcements --title "$title" --notes-file build/release-notes.md
+            else
+              gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+                --discussion-category Announcements --title "$title" --notes-file build/release-notes.md
+            fi
+          elif [[ "$PRERELEASE" == true ]]; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --title "$title" --notes-file build/release-notes.md
+          else
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$title" --notes-file build/release-notes.md
+          fi
+          echo "build $build: title $title, notes from CHANGELOG.md"
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+            "${files[@]}" \
+            build/SHA256SUMS.txt build/manifest.json build/attestations.sigstore.json \
+            build/xbox-drivers.intoto.jsonl
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json name,tagName,url,assets \
+            --jq '"\(.name) (\(.tagName)) \(.url): " + ([.assets[].name] | join(", "))'
+          echo "existed=$existed" >> "$GITHUB_OUTPUT"

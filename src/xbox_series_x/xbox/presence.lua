@@ -89,7 +89,8 @@ function Pr:received(data)
 			self.state, self.at = "awake", self.env.now() -- a late answer still says awake
 		end
 	elseif type(data) == "string" and #data > 6 and data:byte(1) == 0xDD and data:byte(2) == 0x01 then
-		self.env.log("warn", "a console answered at this address with another Live ID: check the IP Address and Live ID properties")
+		self.env.log("warn",
+			"a console answered at this address with another Live ID: check the IP Address and Live ID properties")
 		if c then finish(self, c, "mismatch") end
 	end
 end

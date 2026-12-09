@@ -1,0 +1,88 @@
+# Ported from corytron/c4-appletv-companion@4f065da .github/ISSUE_TEMPLATE/beta-feedback.yml.
+name: Beta feedback
+description: What you saw while testing a prerelease of the driver (a version such as 1.0-beta.1)
+labels: [beta-feedback]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing a prerelease. Before you paste anything, **replace your LAN
+        addresses (the console's, the controller's) and the console's identifiers with
+        placeholders**, for example `10.0.2.160` for the console, `10.0.2.10` for the
+        controller and `FD00112233445566` for its Live ID, and **never paste a sign-in
+        code, a token, your Azure app's client id or your Microsoft account**. If you
+        think you have found a security problem, do not open an issue: see `SECURITY.md`.
+
+        To go back to the stable release, follow "Going back" on the prerelease's page.
+  - type: input
+    id: version
+    attributes:
+      label: Prerelease version
+      description: The version the prerelease's page names (its tag without the v), and the **Driver Version** of the Series X Media Source device.
+      placeholder: "1.0-beta.1, Driver Version 60"
+    validations:
+      required: true
+  - type: input
+    id: c4-os
+    attributes:
+      label: Control4 OS version
+      description: The controller's OS version as Composer Pro reports it.
+      placeholder: "3.4.3"
+    validations:
+      required: true
+  - type: input
+    id: composer
+    attributes:
+      label: Composer Pro version
+      placeholder: "3.4.2"
+    validations:
+      required: true
+  - type: input
+    id: console-model
+    attributes:
+      label: Console model and OS version
+      description: The model (Series X, Series S, One X, ...) and the OS version in the console's Settings › System › Console info; "unknown" for what you cannot see.
+      placeholder: "Xbox Series X, 10.0.26100.xxxx"
+    validations:
+      required: true
+  - type: input
+    id: console-settings
+    attributes:
+      label: The console's settings
+      description: Ethernet or Wi-Fi; its power mode (Sleep or Energy-saving); Remote features on or off and who may connect; whether the driver is signed in to Xbox Live; "unknown" for what you cannot see.
+      placeholder: "Ethernet, Sleep, Remote features on (any device), signed in"
+    validations:
+      required: true
+  - type: textarea
+    id: devices
+    attributes:
+      label: Devices involved
+      description: What this is about, for example the console and its controller, the TV or receiver it feeds, the room and its other sources, a Navigator (which one, and whether File › Refresh Navigators ran after the update), a keypad, programming.
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What you did and what you saw
+      description: The steps (the controller's Xbox button, a Navigator or remote button, a keypad, programming, a Composer action, ...), what the driver, the room and the console did, and what you expected instead. Say whether the console was awake or asleep, and add what **Power State**, **Remote Status**, **Last Command** and **Last Room Action** showed.
+    validations:
+      required: true
+  - type: textarea
+    id: lua-output
+    attributes:
+      label: Lua output
+      description: Set **Debug Mode** to On on the device (Properties tab, then the row's Set button), do it again, paste the relevant lines of the device's Lua tab in Composer, and set Debug Mode back to Off. Addresses and identifiers replaced with placeholders; no codes or tokens.
+      render: text
+  - type: input
+    id: reported-by
+    attributes:
+      label: Reported another way
+      description: For the maintainer, when pasting feedback that came by another channel (a message, a call). Leave it empty for your own report.
+      placeholder: "By email from a tester"
+  - type: checkboxes
+    id: private-data
+    attributes:
+      label: Private data
+      options:
+        - label: I replaced LAN addresses and the console's Live ID with placeholders and did not paste a sign-in code, a token, a client id or my Microsoft account.
+          required: true
