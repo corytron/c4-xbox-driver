@@ -158,6 +158,12 @@ hand sleep turned the room off 2 s after it was seen; a hand wake turned it
 on in the same second. The LIVE_ID variable reads back through
 `GetDeviceVariables` (keyed by id, `name` per entry).
 
+**Simulation (10^7 trials, parity with the driver's Lua):** no wrong
+console; a move followed in 11.5 s median, 22 s p99; 5 false room offs, all
+in trials with 10% datagram loss, where three broadcasts and their replies
+were all lost after a lookup missed (about loss^3 per confirmation). Before
+this change every move while awake turned the room off.
+
 A real DHCP move is not forced on the house; P3 is the same path (the stored
 address silent while the console answers elsewhere).
 
