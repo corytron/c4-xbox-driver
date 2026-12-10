@@ -4,18 +4,21 @@ The single page that says what is built, what runs on the house, and what is
 open. Contracts and design notes keep their history; where they and this
 page disagree about the present, this page and the code win.
 
-**1.0 "Pip-Boy" (build 79) runs on the house since 2026-12-09**, installed
+**1.2 "Stimpak" (build 88) runs on the house since 2026-12-09**, installed
 from the GitHub release. The driver finds the console on the network and
 follows its address, follows the console's real power state from the console
 itself, turns its room on and off with it, steers the Xbox from the Navigator
 over the home network, and, signed in to Xbox Live, wakes and sleeps the
 console from Control4. Release checklist sections 2 and 3 passed on the house
 on 2026-12-09 (dev builds 77 and 79, betas 3 and 4, then 1.0 itself for the
-start-baseline fix of #28).
+start-baseline fix of #28). 1.1 (builds 82 and 84) fixed #25 and the Remote
+Status at start; 1.2 closed the Control4 guideline gaps of #11 (clean exit
+on update, binding status, minimum OS 3.4.1), checked on the house with dev
+builds 88 and 89 before the release.
 
 ## What runs on the house
 
-- **1.0, build 79** of "Series X Media Source (community)" (placeholder
+- **1.2, build 88** of "Series X Media Source (community)" (placeholder
   device id 9010, proxy 9011) in the console's room ("Room A"), updated in
   place over the betas; Debug Mode Off.
 - **Controller:** OS 3.4.1 or later (lua-openssl is needed), managed with
