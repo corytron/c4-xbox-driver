@@ -14,6 +14,11 @@ listed; what a prerelease brought is in the release that follows it.
 
 ## Unreleased
 
+### Fixed
+
+- After an update, **Remote Status** could still read Connected from before
+  it with no session open; it now reads Idle at every start.
+
 ## 1.1 "RadAway", build 82 (2026-12-09)
 
 ### Changed

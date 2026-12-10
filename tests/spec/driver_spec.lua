@@ -36,6 +36,7 @@ describe("driver glue", function()
 		dofile("src/xbox_series_x/driver.lua")
 		OnDriverLateInit()
 		assert.are.equal("Not signed in", updated["Sign-in Status"])
+		assert.are.equal("Idle", updated["Remote Status"]) -- never a "Connected" kept from before an update
 		assert.are.equal(2, #listeners)
 		OnWatchedVariableChanged(11, 1000, "501")
 		ReceivedFromProxy(5001, "OFF", {})
