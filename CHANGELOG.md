@@ -14,6 +14,8 @@ listed; what a prerelease brought is in the release that follows it.
 
 ## Unreleased
 
+## 1.2 "Stimpak", build 88 (2026-12-09)
+
 ### Changed
 
 - The driver declares controller OS 3.4.1 as its minimum, the version its
