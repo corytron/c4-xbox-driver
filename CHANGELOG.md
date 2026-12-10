@@ -24,8 +24,8 @@ listed; what a prerelease brought is in the release that follows it.
 - Updating or removing the driver now closes an open remote session
   properly, instead of leaving the console to time it out, and stops the
   driver's network searches.
-- Composer's network view shows the driver's connection to the console as
-  online or offline.
+- The driver reports its connection to the console as online or offline
+  to Director.
 
 ## 1.1 "RadAway", build 84 (2026-12-09)
 
