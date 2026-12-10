@@ -14,6 +14,8 @@ listed; what a prerelease brought is in the release that follows it.
 
 ## Unreleased
 
+## 1.1 "RadAway", build 82 (2026-12-09)
+
 ### Changed
 
 - Picking the Xbox in a room sends one WakeUp to Xbox Live, not two (the
