@@ -7,9 +7,10 @@
 -- set-to-value, never toggles). A command:
 --   off: read the list first (the gate): already asleep -> nothing sent; SystemUpdate, Unknown,
 --        missing, Remote features off -> refused with the reason; On -> TurnOff.
---   on:  a local check first when the console was last seen awake: it answers -> nothing sent
---        (case 11; a room's select sends ON once per connection, video and audio, #25); else
---        WakeUp. An on while another on works or is being checked is the same request.
+--   on:  WakeUp (always allowed, case 11). An on while another on works is the same request (a
+--        room's select sends ON once per connection, video and audio, #25). A WakeUp to a console
+--        already awake is kept on purpose: skipping it changed the timing room.lua's guards rely on
+--        (simulation, #25: missed sleeps about 2-3x in quick wake and sleep sequences).
 -- Failures: a transport error, 5xx or a failed read is retried up to TRIES in all, RETRY_GAPS
 -- apart; a 429 waits Retry-After (capped); a 401 invalidates the XSTS and retries once; anything
 -- else fails with its reason. A command not finished within EXPIRY seconds of its request is
@@ -268,21 +269,6 @@ start = function(self, cmd)
 	if cmd.kind == "on" and self.watch and self.watch.kind == "off" then
 		cmd.deferred = true
 		return
-	end
-	-- An on for a console last seen awake: ask it first. Awake: nothing to send (#25).
-	if cmd.kind == "on" and not cmd.checked and self.env.presence and self.env.presence.state == "awake" then
-		return check_local(self, function(st)
-			if self.cmd ~= cmd then return end
-			if st == "awake" then
-				-- room.lua still hears that Control4 asked for the console: its own-wake guard damps the
-				-- room commands of a quick wake and sleep (simulation: without it the automation cap
-				-- tripped and sleeps were missed, seed 1 trial 307)
-				if self.env.sent then self.env.sent(cmd.kind, cmd.origin) end
-				return done(self, cmd, "on: console already awake (answered on the LAN), nothing sent")
-			end
-			cmd.checked = true
-			start(self, cmd)
-		end)
 	end
 	-- The off gate, first part: ask the console. Asleep (or unreachable): nothing to send.
 	if cmd.kind == "off" and not cmd.awake then

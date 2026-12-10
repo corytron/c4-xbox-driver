@@ -144,30 +144,6 @@ describe("power", function()
 		assert.truthy(env.reqs[#env.reqs].body == nil or true)
 		for _, r in ipairs(env.reqs) do if r.body and r.body:find("TurnOff") then error("TurnOff sent") end end
 	end)
-	it("on for a console that answers awake: nothing sent (#25)", function()
-		local env, _, power = setup()
-		env.presence.state = "awake"
-		power:proxy_on()
-		env.run(10)
-		assert.are.equal(0, env.count("/commands"))
-		assert.truthy(power.note:find("already awake"))
-	end)
-	it("a skipped on still tells the room it was Control4's request", function()
-		local env, _, power = setup()
-		local told
-		env.sent = function(kind, origin) told = kind .. " " .. origin end
-		env.presence.state = "awake"
-		power:proxy_on()
-		env.run(10)
-		assert.equal("on room", told)
-	end)
-	it("on for a console last seen awake but asleep now: WakeUp sent", function()
-		local env, _, power = setup({ state = "ConnectedStandby", id = "FD00112233445566", remote = "True" })
-		env.presence.state = "awake"
-		power:proxy_on()
-		env.run(10)
-		assert.are.equal(1, env.count("/commands"))
-	end)
 	it("the room's two ONs make one WakeUp (#25)", function()
 		local env, _, power = setup({ state = "ConnectedStandby", id = "FD00112233445566", remote = "True" })
 		power:proxy_on()

@@ -16,9 +16,8 @@ listed; what a prerelease brought is in the release that follows it.
 
 ### Changed
 
-- Picking the Xbox in a room while the console is already on sends
-  nothing to Xbox Live: the driver asks the console on the network first.
-  Before, the room's select sent a WakeUp, often two.
+- Picking the Xbox in a room sends one WakeUp to Xbox Live, not two (the
+  room asks once for picture and once for sound).
 - **Last Room Action** after a Room Off now says "Control4 put the Xbox to
   sleep: the room was turned off" instead of "the room is not on the Xbox",
   and a console sleeping with its room already off says so.
