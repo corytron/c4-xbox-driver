@@ -177,9 +177,10 @@ local function connect_udp()
 	udp_address = ip
 	if not ip then return log("warn", "IP Address is empty: no local awake/asleep checks") end
 	C4:CreateNetworkConnection(UDP, ip)
-	-- true: no OnDeviceOnline/Offline events, so rooms do not clear their media cache (Director's
-	-- default for a Lua NetConnect, stated here; AV guideline G28)
-	C4:NetConnect(UDP, SG_PORT, "UDP", true)
+	-- Three arguments only. Director's default suppresses OnDeviceOnline/Offline for a Lua
+	-- NetConnect (AV guideline G28). The API reference documents a 4th "suppress" bool, but OS 3.4.3
+	-- reads the 4th argument as nGrowBytes and throws on a boolean (build 88 on the house).
+	C4:NetConnect(UDP, SG_PORT, "UDP")
 end
 
 function OnConnectionStatusChanged(idBinding, nPort, strStatus)

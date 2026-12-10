@@ -4,7 +4,7 @@ package.path = "src/xbox_series_x/?.lua;" .. package.path
 describe("driver glue", function()
 	it("starts, reads rooms, runs actions without raising", function()
 		local timers, persisted, updated, listeners = {}, {}, {}, {}
-		_G.Properties = { ["Client ID"] = "abc", ["Live ID"] = "fd00112233445566", ["Debug Mode"] = "Off" }
+		_G.Properties = { ["Client ID"] = "abc", ["Live ID"] = "fd00112233445566", ["IP Address"] = "10.0.2.160", ["Debug Mode"] = "Off" }
 		_G.C4 = {
 			UpdateProperty = function(_, k, v) updated[k] = v; Properties[k] = v end,
 			GetDriverConfigInfo = function() return "9" end,
@@ -27,7 +27,11 @@ describe("driver glue", function()
 			end,
 			JsonDecode = function() return {} end,
 			CreateNetworkConnection = function() end,
-			NetConnect = function() end,
+			-- as Director on OS 3.4.3: a 4th argument is nGrowBytes and must be a number
+			NetConnect = function(_, ...)
+				local grow = select(4, ...)
+				if grow ~= nil and type(grow) ~= "number" then error("nGrowBytes should be a number", 2) end
+			end,
 			NetDisconnect = function() end,
 			SendToNetwork = function() end,
 		}
