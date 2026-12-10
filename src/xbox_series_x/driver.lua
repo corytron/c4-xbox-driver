@@ -432,7 +432,9 @@ end
 -- Removed, updated or Director shutting down (AV guideline G55): close an open remote session with
 -- its Disconnect (the console would otherwise time it out), stop the loops and the network
 -- bindings. Director kills the timers itself.
-function OnDriverDestroyed()
+function OnDriverDestroyed(strDIT)
+	log("info", "driver stopping (%s)%s", tostring(strDIT or "removed"),
+		remote and remote.state ~= "closed" and ": closing the remote session with a Disconnect" or "")
 	if remote then pcall(remote.close, remote, nil, true) end
 	if follow then pcall(follow.stop, follow) end
 	if monitor then pcall(monitor.stop, monitor) end
