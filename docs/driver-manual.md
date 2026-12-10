@@ -16,18 +16,17 @@ Shows an Xbox Series X as a media source in your Control4 room, reads from the c
 
 ## What you need
 
-- An Xbox Series X on the same network as the controller, with a **fixed address** (reserve one for it in your router).
+- An Xbox Series X on the same network as the controller. No fixed address is needed: the driver finds the console and follows it when the router gives it a new address.
 - On the console, **Settings > General > Power options > Power mode: Sleep** (not Energy saving). In Energy saving the console does not listen on the network at all, so the room cannot follow it and nothing can wake it.
 - On the console, **Settings > Devices & connections > Remote features: Enable remote features**.
-- The console's **Live ID** (see below).
-- Only for power on and off from Control4: a Microsoft account that owns the console, and your own free Azure app registration (see Xbox Live sign-in).
+- Only for power on and off from Control4: internet access, the Microsoft account that owns the console, and your own Azure app registration. Registering is free, but most Hotmail and Outlook.com accounts first need a free Azure account, whose signup asks for a credit card to verify you (it is not charged). See Xbox Live sign-in.
 
 ## Setup
 
 1. Add the driver to the room the Xbox feeds (Items > Search: Series X Media Source). Connect its **HDMI Out** and **HDMI Audio Out** connections to the receiver or display input the Xbox is plugged into, and bind its Xbox Series X media connection as the room's media source.
-2. Type the console's address into **IP Address**.
-3. Type the console's **Live ID** (16 characters) into **Live ID**. You can read it on the console under Settings > General > Network settings > Advanced settings, or run `tools/discover.py` from the driver's repository on a computer on the same network while the console is awake.
-4. Within a few seconds **Power State** shows On (console awake) or Asleep. If it stays Unknown, check the address and the Live ID: Unknown also means another console answered at that address.
+2. Turn the console on. Within a few seconds the driver finds it and fills **Live ID** and **IP Address** itself; **Console Search** says what it found. While the console sleeps the driver searches again every minute.
+3. If the house has more than one Xbox, add one driver device per console. A device never takes a console another device already has. If several free consoles answer, Console Search lists them and fills nothing: type this room's console's **Live ID** (16 characters) into **Live ID**. On the console it is **Settings > System > Console info**, the line **XBOX network device ID** (starting with F; not the Console ID or the Global device ID on the same screen). The driver then finds that console's address.
+4. **Power State** shows On (console awake) or Asleep. If it stays Unknown, see Troubleshooting.
 5. Choose File > Refresh Navigators so that Navigators show the console and its remote.
 6. Optional: set up Xbox Live sign-in for power control (below).
 
@@ -37,8 +36,9 @@ Shows an Xbox Series X as a media source in your Control4 room, reads from the c
 | --- | --- |
 | Driver Version | The build number; a development build ends in -dev. Read-only. |
 | Client ID | The Application (client) ID of your own Azure app, needed only for Xbox Live sign-in. |
-| Live ID | The console's 16-character Live ID. The driver ignores any console that answers with another one. |
-| IP Address | The console's fixed address on your network. |
+| Live ID | The console's 16-character Live ID. Filled by the driver when exactly one console answers its search; you can type it. The driver ignores any console that answers with another one and never changes a Live ID once set. |
+| IP Address | The console's address. Filled and kept up to date by the driver: when the console turns up at another address with the same Live ID, the driver moves to it. You can type it. |
+| Console Search | What the last search for the console found, with its time. Read-only. |
 | Console Name | The console's name from your Microsoft account, once signed in. Read-only. |
 | Power State | On, Asleep or Unknown, read from the console itself. Read-only. |
 | Last Command | What the last power command did, including failures: sign-in needed, Remote features off, cloud unreachable. Read-only. |
@@ -107,11 +107,31 @@ The first key after a quiet spell opens the connection to the console and is sen
 
 Waking the console and putting it to sleep from Control4 go through Microsoft's Xbox Live service, the same route the Xbox phone app uses, so they need the internet and a one-time sign-in. Everything else, the console's state and the remote, stays on your home network and works without it.
 
-1. Register your own app at the Azure portal (portal.azure.com, App registrations): account type **Personal Microsoft accounts only**, no redirect address, and under Authentication switch on **Allow public client flows**. Copy its Application (client) ID.
-2. Type that ID into **Client ID**.
-3. Run **Start Xbox Live Sign-in**. **Sign-in Code** and **Sign-in URL** appear.
-4. On a phone or computer open the URL, enter the code, and sign in with the Microsoft account that owns the console.
-5. Within a minute **Sign-in Status** reads Signed in as your gamertag, and **Console Name** fills in. Never post the code or any token on the internet.
+### Step 1: your own Azure app (once per installation)
+
+Xbox Live only lets an app sign in that is registered with Microsoft, and every installation registers its own: this driver ships no shared one, and a Client ID must not be copied from another installation or another project. Registering costs nothing, but it needs a Microsoft directory ("tenant") to register the app in.
+
+**Most Hotmail, Outlook.com and Live accounts do not have one.** Signing in to the Azure portal with such an account and opening App registrations usually ends in a message that the account has no access or that registrations outside a directory are no longer supported. The way through is a **free Azure account**: sign up at azure.microsoft.com/free with the same Microsoft account. **Azure asks for a credit card during that signup** to verify who you are; the free account does not charge it, and nothing in these steps creates anything that costs money. A work or school account whose organisation already uses Microsoft 365 or Azure may already have a directory, but its administrator may not allow app registrations, and the app would belong to the organisation: a personal account is the better choice.
+
+Then, in the Azure portal (portal.azure.com):
+
+1. Open **Microsoft Entra ID**, then **App registrations**, then **New registration**.
+2. **Name:** anything you will recognise later, for example "Control4 Xbox".
+3. **Supported account types:** **Personal Microsoft accounts only**.
+4. **Redirect URI:** leave it empty. Click **Register**.
+5. On the app's **Overview** page, copy **Application (client) ID**. Not the Directory (tenant) ID or the Object ID shown next to it: all three look alike (36 characters with dashes).
+6. Open **Authentication**, set **Allow public client flows** to **Yes**, and click **Save**. Without this, the sign-in fails with an AADSTS7000218 error.
+7. Add no API permissions and no secret: the driver needs neither.
+
+The Client ID is not a password, but it is yours: do not post it, and do not use it on another installation.
+
+### Step 2: sign in on the controller
+
+1. Type that ID into **Client ID**.
+2. Run **Start Xbox Live Sign-in**. **Sign-in Code** and **Sign-in URL** appear.
+3. On a phone or computer open the URL, enter the code, and sign in with the Microsoft account that owns the console.
+4. **Microsoft then shows "Allow this app to access your info?" (with your app's name from step 1). You must tap Accept. Until you do, nothing happens: Sign-in Status stays "Waiting for code" with no error, because Microsoft keeps answering "still waiting" until the page is accepted.** The last page says you are done and can close the window. The code works for 15 minutes, and each new Start Xbox Live Sign-in replaces it.
+5. Within a few seconds of accepting, **Sign-in Status** reads Signed in as your gamertag, and **Console Name** fills in. Never post the code or any token on the internet.
 
 The sign-in is stored encrypted on the controller and survives updates and restarts. Microsoft ends it after 90 days without use, so the driver renews it weekly. A password change at Microsoft can end it earlier: Sign-in Status then says Sign-in needed, and you run the action again.
 
@@ -119,19 +139,26 @@ The sign-in is stored encrypted on the controller and survives updates and resta
 
 | What you see | What to check |
 | --- | --- |
-| Power State stays Unknown | IP Address and Live ID; the console on the same network; a router reservation. Unknown also means a different console answered at that address. |
+| Power State stays Unknown | Read **Console Search**. "No console answered" with the console on: the network does not pass broadcast or multicast between the controller and the console (separate VLANs, Wi-Fi client isolation); put them on the same network, or type IP Address (then reserve that address in your router). Unknown also means a different console answered at that address. |
 | Power State says Asleep while the console is on | The console is in Energy saving, unplugged or off the network. Set the power mode to Sleep. |
 | The room does not follow the console | Room Follows Console is On; the room the driver is in is the one you expect; Last Room Action says why it did nothing. A wake within 20 seconds of a person turning the room off is ignored on purpose. |
 | Navigator buttons do nothing | Remote is On; Power State is On (nothing is sent to a sleeping console); Remote Status; the first key takes about a second. |
 | The remote stopped after the console restarted | Press a key again; Remote Status shows Connecting, then Connected. |
 | The iPhone remote shows no button bar after an update | File > Refresh Navigators, then close and reopen the Control4 app. |
+| Azure says the account has no access, or that app registrations outside a directory are not supported | The Microsoft account has no directory yet: sign up for a free Azure account with it first (step 1). |
+| Sign-in Status: Sign-in needed (… AADSTS700016 …) | The Client ID is not an app Microsoft knows: copy the Application (client) ID again from the app's Overview page, not the tenant or object ID. |
+| Sign-in Status: Sign-in needed (… AADSTS7000218 …) | Allow public client flows is off: set it to Yes under the app's Authentication, Save, then start the sign-in again. |
+| Sign-in Status: Sign-in needed (… AADSTS50020 … or "account does not exist") | The app accepts other account types than the one used, or the account is a work or school one: register the app with Personal Microsoft accounts only and sign in with the personal account that owns the console. |
+| Sign-in Status stays "Waiting for code" after you entered the code | The "Allow this app to access your info?" page was not accepted (or was closed). Run Start Xbox Live Sign-in again, enter the new code, and tap Accept on that page. |
+| Sign-in Status: Not signed in (the code expired) | The code was not entered within 15 minutes: run Start Xbox Live Sign-in again and use the new code. |
 | Power On or Power Off does nothing | Sign-in Status; Last Command names the reason (sign-in needed, Remote features off, console not in this account, cloud unreachable). |
 | After a driver update a capability change is not seen | Reboot the controller from System Manager, then File > Refresh Navigators. |
 | Something else | Set Debug Mode to On, repeat the problem, read the Lua tab, then set it back to Off. Remove addresses, Live IDs, codes and tokens before posting a log anywhere. |
 
 ## Limits
 
-- The console must have a fixed address; the driver does not search for it if it moves.
+- Finding and following the console needs broadcast and multicast between the controller and the console (one network, no Wi-Fi client isolation). Without them, type IP Address and reserve that address in your router.
+- A console that changes address while asleep is found again when it wakes; the room then follows it up to about 20 seconds late, once.
 - Power mode must be Sleep for the console to be seen at all when it is off.
 - Power on and off need the internet and the Xbox Live sign-in; Microsoft publishes no contract for that service and could change it.
 - The iPhone media-player remote has no Guide button and its labels are fixed; Menu is the Xbox button.

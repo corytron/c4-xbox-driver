@@ -67,10 +67,11 @@
 # are those of a serial build. JOBS (environment) caps how many drivers build
 # at once (default: nproc); JOBS=1 builds one after the other.
 #
-# The Documentation tab (www/documentation.html) is not edited by hand: the stage
-# gets it from docs/driver-manual.md, the dealer manual, rendered by tools/manual.py
-# with the changelog marker at its bottom. A file of that name tracked under
-# src/<driver>/www/ is replaced by it (the build says so); without docs/driver-manual.md
+# The Documentation tab (www/documentation.html) is not edited by hand: it is
+# docs/driver-manual.md, the dealer manual, rendered by tools/manual.py with the
+# changelog marker at its bottom, and tracked under src/<driver>/www/ (the Release
+# workflow compares the package with the commit); a tracked file that differs from
+# what the manual renders to fails the build; without docs/driver-manual.md
 # the tracked file is used if it has the marker (a file with two or more fails), else the
 # tab is a placeholder page and the build says so (a build never ships without one).
 #
@@ -483,11 +484,15 @@ build_driver() {
 	# marker at its bottom.
 	doc="$stage/www/documentation.html"
 	if [[ -f "$manual_md" ]]; then
-		if [[ -e "$doc" ]]; then
-			echo "note: src/$driver/www/documentation.html is replaced by the manual rendered from docs/driver-manual.md" >&2
+		# The rendered manual is tracked, so that the Release workflow's publish job can
+		# compare the packaged tab with the commit (beyond its changelog); a tracked file
+		# that is not what the manual renders to fails the build.
+		rendered="$(python3 -I "$ROOT/tools/manual.py" --file "$manual_md")" || exit 1
+		if [[ ! -f "$doc" ]] || [[ "$rendered" != "$(cat "$doc")" ]]; then
+			echo "error: src/$driver/www/documentation.html is not docs/driver-manual.md rendered; run:" >&2
+			echo "  python3 tools/manual.py --file docs/driver-manual.md > src/$driver/www/documentation.html" >&2
+			exit 1
 		fi
-		mkdir -p "$stage/www"
-		python3 -I "$ROOT/tools/manual.py" --file "$manual_md" > "$doc" || exit 1
 	elif [[ ! -f "$doc" ]] || [[ "$(grep -c '^<!-- CHANGELOG -->$' "$doc")" == 0 ]]; then
 		echo "warning: docs/driver-manual.md is missing: the Documentation tab of $driver is a placeholder" >&2
 		mkdir -p "$stage/www"

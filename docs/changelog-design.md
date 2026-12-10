@@ -268,8 +268,8 @@ back, verify, licence), with placeholders:
   `.c4z` per `src/<name>/driver.xml`, so they say "every `.c4z` file of the
   release".
 - The requirements a template states are the driver's: the console on the
-  same network as the controller with a fixed address (IP Address and Live ID
-  set), its power mode on Sleep rather than Energy saving
+  same network as the controller (found and followed by the driver; no
+  fixed address), its power mode on Sleep rather than Energy saving
   ([`power-design.md`](power-design.md), section 13e), Xbox Live sign-in
   only when power on/off from Control4 is wanted, and the minimum controller
   OS of `driver.xml` (3.3.0; 3.4.1 on the house, for lua-openssl). Before the

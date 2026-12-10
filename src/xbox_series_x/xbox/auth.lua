@@ -85,7 +85,10 @@ end
 function A:view()
 	local v = {}
 	if self.status == "none" then v.status = "Not signed in"
-	elseif self.status == "code" then v.status = "Waiting for code"
+	elseif self.status == "code" then
+		-- The consent page is the step people miss: without Accept, Microsoft answers "pending" until
+		-- the code expires and nothing else shows (seen on the house, 2026-12-09).
+		v.status = "Waiting for code: enter it at the Sign-in URL, then tap Accept on \"Allow this app to access your info?\""
 	elseif self.status == "ok" then v.status = "Signed in as " .. (self.gamertag or "?")
 	elseif self.status == "retry" then v.status = "Sign-in refused once, retrying"
 	else v.status = "Sign-in needed (" .. tostring(self.reason) .. ")" end
@@ -294,6 +297,7 @@ function A:start_signin()
 end
 
 function A:schedule_poll()
+	self.env.log("debug", "sign-in: next poll in %d s", self.device.interval)
 	self.poll_cancel = self.env.after(self.device.interval, function()
 		self.poll_cancel = nil
 		self:poll()
@@ -317,6 +321,9 @@ function A:poll()
 		headers = { ["Content-Type"] = "application/x-www-form-urlencoded" } }, function(r)
 		if self.device ~= d then return end
 		local j = type(r.json) == "table" and r.json or {}
+		-- One line per poll (Debug Mode): a sign-in that hangs must say why; no token in it.
+		self.env.log("debug", "sign-in poll: HTTP %s%s%s", tostring(r.code),
+			j.error and (" " .. tostring(j.error)) or "", r.err and (" (" .. tostring(r.err) .. ")") or "")
 		if r.ok and j.access_token and j.refresh_token then
 			local now = self.env.now()
 			self.rt, self.rt_at, self.keepalive_due = j.refresh_token, now, now + A.KEEPALIVE

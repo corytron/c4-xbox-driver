@@ -12,6 +12,7 @@ max_line_length = 120
 read_globals = {
 	"C4",
 	"Properties",
+	"Variables",
 	"C4SystemEvents",
 }
 

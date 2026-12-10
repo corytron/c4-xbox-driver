@@ -14,18 +14,50 @@ listed; what a prerelease brought is in the release that follows it.
 
 ## Unreleased
 
+## 1.1 "RadAway", build 84 (2026-12-09)
+
+### Fixed
+
+- After an update, **Remote Status** could still read Connected from before
+  it with no session open; it now reads Idle at every start.
+
+## 1.1 "RadAway", build 82 (2026-12-09)
+
+### Changed
+
+- Picking the Xbox in a room sends one WakeUp to Xbox Live, not two (the
+  room asks once for picture and once for sound).
+- **Last Room Action** after a Room Off now says "Control4 put the Xbox to
+  sleep: the room was turned off" instead of "the room is not on the Xbox",
+  and a console sleeping with its room already off says so.
+
+### Fixed
+
+- Every room line was written twice in the Lua output.
+- The driver no longer searches the network for the console at each start
+  when Live ID and IP Address are already set.
+
+## 1.0 "Pip-Boy", build 79 (2026-12-09)
+
 ### Added
 - An Xbox Series X as a media source in its Control4 room: one device,
   **Series X Media Source (community)**, with an HDMI output for picture and
   sound, its own icon on Navigators, and a Documentation tab with the
   owner's manual and this list of releases.
 - Awake or asleep from the console itself: the driver asks the console at
-  the typed **IP Address** over the local network (SmartGlass discovery,
+  its **IP Address** over the local network (SmartGlass discovery,
   UDP port 5050), every second while it is asleep and every 4 seconds while
   it is awake, and shows **Power State** On, Asleep or Unknown. No cloud and
   no sign-in are needed for it. A wake is seen within about 1 to 3 seconds;
   a sleep needs two silent checks in a row, so a lost answer never reads as
   asleep.
+- The driver finds the console itself, with no fixed address needed: with
+  one Xbox on the network it fills **Live ID** and **IP Address**; with
+  several it fills nothing and lists them in the read-only **Console
+  Search** property; a device never takes a console another device of the
+  driver already has (one device per console). It follows the console to a new address when the
+  router hands one out, and a console that moved while on is not mistaken
+  for one that went to sleep, so the room stays on (#17).
 - The room follows the console: waking the Xbox with its controller or its
   power button turns its room on with the Xbox as the source, also from
   another source unless **Switch From Another Source** is No; when the Xbox
@@ -58,6 +90,26 @@ listed; what a prerelease brought is in the release that follows it.
   State**; properties **Console Name**, **Consoles In Account** and **Last
   Command**; events **Xbox Woke**, **Xbox Slept**, **Turned Room On** and
   **Turned Room Off** for programming.
+
+### Fixed
+
+- **Start Xbox Live Sign-in** works: in 1.0 beta 1 it stopped at once with
+  Sign-in Status "Sign-in needed (done handler: ... value expected)",
+  because every Xbox Live answer without a Retry-After header was taken
+  for an error.
+- While a sign-in waits, **Sign-in Status** says to enter the code and
+  then accept "Allow this app to access your info?": without that page the
+  sign-in waits silently until the code expires. With Debug Mode on, the
+  log shows each check with Microsoft.
+- The manual and README say where the console shows its Live ID: Settings ›
+  System › Console info, the line "XBOX network device ID". The earlier
+  path (network settings) does not show it.
+- The manual walks through registering your own Azure app for the Xbox
+  Live sign-in, says that most Hotmail and Outlook.com accounts first need
+  a free Azure account (whose signup asks for a credit card, not charged),
+  says the "Allow this app to access your info?" page must be accepted
+  (without it the sign-in waits silently), and lists the sign-in errors
+  with what to do about each.
 
 ### Known limits
 - Turning the console on and off needs the Xbox Live sign-in: the console

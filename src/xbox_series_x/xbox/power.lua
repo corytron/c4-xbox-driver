@@ -7,7 +7,10 @@
 -- set-to-value, never toggles). A command:
 --   off: read the list first (the gate): already asleep -> nothing sent; SystemUpdate, Unknown,
 --        missing, Remote features off -> refused with the reason; On -> TurnOff.
---   on:  WakeUp (always allowed, case 11).
+--   on:  WakeUp (always allowed, case 11). An on while another on works is the same request (a
+--        room's select sends ON once per connection, video and audio, #25). A WakeUp to a console
+--        already awake is kept on purpose: skipping it changed the timing room.lua's guards rely on
+--        (simulation, #25: missed sleeps about 2-3x in quick wake and sleep sequences).
 -- Failures: a transport error, 5xx or a failed read is retried up to TRIES in all, RETRY_GAPS
 -- apart; a 429 waits Retry-After (capped); a 401 invalidates the XSTS and retries once; anything
 -- else fails with its reason. A command not finished within EXPIRY seconds of its request is
@@ -311,6 +314,11 @@ end
 
 -- Ask for a command ("on" or "off"). origin: "room" (proxy) or "action".
 function P:request(kind, origin)
+	if kind == "on" and ((self.cmd and self.cmd.kind == "on") or (self.watch and self.watch.kind == "on"))
+		and not (self.queued and self.queued.kind == "off") then
+		self.env.log("debug", "power: on already in progress")
+		return
+	end
 	self.seq = self.seq + 1
 	local cmd = { kind = kind, origin = origin, at = self.env.now(), tries = 0, id = self.seq }
 	if self.queued then self.env.log("info", "power: %s replaces the queued %s", kind, self.queued.kind) end

@@ -4,27 +4,26 @@ The single page that says what is built, what runs on the house, and what is
 open. Contracts and design notes keep their history; where they and this
 page disagree about the present, this page and the code win.
 
-**Build 59 runs on the house since 2026-12-09.** The driver follows the
-console's real power state from the console itself, turns its room on and off
-with it, and steers the Xbox from the Navigator over the home network. It was
-verified on hardware on 2026-12-08 and 2026-12-09 and is not released yet:
-the first release, 1.0, waits for its codename, and `deploy/house.yaml` says
-`release: none`. The repository went public on 2026-12-09 and the scaffold
-(#1, [`scaffold-design.md`](scaffold-design.md)) brings its process to the
-standard of the author's Hue driver.
+**1.0 "Pip-Boy" (build 79) runs on the house since 2026-12-09**, installed
+from the GitHub release. The driver finds the console on the network and
+follows its address, follows the console's real power state from the console
+itself, turns its room on and off with it, steers the Xbox from the Navigator
+over the home network, and, signed in to Xbox Live, wakes and sleeps the
+console from Control4. Release checklist sections 2 and 3 passed on the house
+on 2026-12-09 (dev builds 77 and 79, betas 3 and 4, then 1.0 itself for the
+start-baseline fix of #28).
 
 ## What runs on the house
 
-- **Build 59** of "Series X Media Source (community)" (placeholder device id
-  9010, proxy 9011) in the console's room ("Room A"), installed in place over
-  the earlier builds.
+- **1.0, build 79** of "Series X Media Source (community)" (placeholder
+  device id 9010, proxy 9011) in the console's room ("Room A"), updated in
+  place over the betas; Debug Mode Off.
 - **Controller:** OS 3.4.1 or later (lua-openssl is needed), managed with
   Composer Pro 3.4.2 on the Windows machine.
-- **The console:** a Series X on Sleep power mode with Remote features on, on
-  a fixed address.
-- **Not signed in to Xbox Live on the house**, so cloud power (Power On
-  Console, Power Off Console, a room that picks a sleeping Xbox) is not in
-  use there; everything else is.
+- **The console:** a Series X on Sleep power mode with Remote features on;
+  its address is found and followed by the driver (#17).
+- **Signed in to Xbox Live** on the house (2026-12-09, renewal by 2027-03-09):
+  Room Off sleeps the console, a room that picks the sleeping Xbox wakes it.
 
 ## Verified on hardware
 
@@ -57,26 +56,19 @@ Detail and dates in [`power-design.md`](power-design.md).
 
 ## Open
 
-- **Cloud sign-in not done on the house.** The driver's sign-in and its power
-  commands have run in specs and from the VM, not on the controller (the
-  controller's TLS to the four Microsoft hosts, persistence across a Director
-  restart, and what the proxy expects from ON/OFF remain to be seen there;
-  [`composer-checklist.md`](composer-checklist.md), steps 21 to 23).
 - **The proxy's POWER_STATE variable stays 0** while the console is awake;
   nothing visible depends on it (section 13f).
 - **Skip forward and back were not separately pressed** on hardware; the
   owner waived the check (same path as the verified Play, Pause, Stop, scan,
   record).
-- **First release, 1.0**, pending its codename and blurb
-  (`.github/codenames.json`, `.github/codename-notes.json`, both `{}`), then
-  [`release-checklist.md`](release-checklist.md).
 - **No `OnDriverDestroyed`**: an update or reload does not send a Disconnect
   to an open session ([`c4-av-guidelines.md`](c4-av-guidelines.md) G55).
 - **Review items not fixed** (minor, LAN-only): header-only datagrams refresh
   the dead timer, no replay suppression
   ([`reviews/remote-2026-12-08.md`](reviews/remote-2026-12-08.md)).
 - **Known limits**: the iPhone remote has no Guide button and fixed labels;
-  the console needs a fixed address; power mode must be Sleep.
+  finding the console needs broadcast and multicast on the LAN; power mode
+  must be Sleep.
 
 ## Decided
 

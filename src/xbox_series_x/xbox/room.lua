@@ -779,8 +779,12 @@ function R:asleep(now, how)
 	if not self:on_atv() then
 		if self.selected == nil then
 			self:say("Room left as it is: the room's state is not known")
+		elseif within(self.own_sleep_at, now, room.C4_WAKE_WINDOW_MS) then
+			-- our TurnOff after the room went off (Room Off): say that, not "not on the Xbox" (#25)
+			self:say("Control4 put the Xbox to sleep: the room was turned off")
 		elseif not within(self.sleep_sent_at, now, room.C4_WAKE_WINDOW_MS) then
-			self:say("Room left as it is: the room is not on the Xbox")
+			self:say(self.selected == 0 and "Room left as it is: the room is already off"
+				or "Room left as it is: the room is not on the Xbox")
 		end
 		return
 	end
