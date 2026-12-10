@@ -370,6 +370,9 @@ function OnDriverLateInit()
 		awake = function() return presence.state == "awake" end, pubkey = console_pubkey,
 		random = function(n) return require("openssl").random(n) end,
 		status = function(text) C4:UpdateProperty("Remote Status", text) end })
+	-- Director keeps a property's value through an update in place: a "Connected" from before the
+	-- update would show with no session open (1.1 on the house). No session exists at start.
+	C4:UpdateProperty("Remote Status", "Idle")
 	remote_settings()
 	monitor = Monitor.new(env, presence, function(state, origin)
 		-- Power State follows the monitor too, not only power.lua's own checks (build 53: the
