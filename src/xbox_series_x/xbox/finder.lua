@@ -143,6 +143,15 @@ end
 
 function F:busy() return self.job ~= nil end
 
+-- The driver is going away: drop the bindings it opened and every queued search.
+function F:close()
+	for binding, c in pairs(self.conn) do
+		if c.cancel then c.cancel() end
+		pcall(self.env.net.disconnect, binding, c.port)
+	end
+	self.conn, self.queue, self.job = {}, {}, nil
+end
+
 local function run_next(self)
 	if self.job or #self.queue == 0 then return end
 	local job = table.remove(self.queue, 1)

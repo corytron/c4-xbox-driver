@@ -177,6 +177,9 @@ local function connect_udp()
 	udp_address = ip
 	if not ip then return log("warn", "IP Address is empty: no local awake/asleep checks") end
 	C4:CreateNetworkConnection(UDP, ip)
+	-- Three arguments only. Director's default suppresses OnDeviceOnline/Offline for a Lua
+	-- NetConnect (AV guideline G28). The API reference documents a 4th "suppress" bool, but OS 3.4.3
+	-- reads the 4th argument as nGrowBytes and throws on a boolean (build 88 on the house).
 	C4:NetConnect(UDP, SG_PORT, "UDP")
 end
 
@@ -184,6 +187,8 @@ function OnConnectionStatusChanged(idBinding, nPort, strStatus)
 	if finder and finder:status(idBinding, strStatus) then return end
 	if idBinding ~= UDP then return end
 	udp_online = strStatus == "ONLINE"
+	-- Composer's network view shows the binding's state (AV guideline G29)
+	pcall(C4.SetBindingStatus, C4, UDP, udp_online and "online" or "offline")
 	log("debug", "udp %s", tostring(strStatus))
 	if udp_online and first_online and power then
 		first_online = false
@@ -423,6 +428,19 @@ function OnDriverLateInit()
 	-- Dev builds: the dev loop starts last, so a reload pushed through it sees a fully initialised driver.
 	late_init_done = true
 	if devloop and dev_server() ~= "" then devloop.start(dev_server()) end
+end
+
+-- Removed, updated or Director shutting down (AV guideline G55): close an open remote session with
+-- its Disconnect (the console would otherwise time it out), stop the loops and the network
+-- bindings. Director kills the timers itself.
+function OnDriverDestroyed(strDIT)
+	log("info", "driver stopping (%s)%s", tostring(strDIT or "removed"),
+		remote and remote.state ~= "closed" and ": closing the remote session with a Disconnect" or "")
+	if remote then pcall(remote.close, remote, nil, true) end
+	if follow then pcall(follow.stop, follow) end
+	if monitor then pcall(monitor.stop, monitor) end
+	if finder then pcall(finder.close, finder) end
+	if udp_address then pcall(C4.NetDisconnect, C4, UDP, SG_PORT) end
 end
 
 function OnPropertyChanged(name)

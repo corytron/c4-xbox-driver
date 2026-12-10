@@ -14,6 +14,19 @@ listed; what a prerelease brought is in the release that follows it.
 
 ## Unreleased
 
+### Changed
+
+- The driver declares controller OS 3.4.1 as its minimum, the version its
+  remote and sign-in need (it declared 3.3.0, where they could not work).
+
+### Fixed
+
+- Updating or removing the driver now closes an open remote session
+  properly, instead of leaving the console to time it out, and stops the
+  driver's network searches.
+- The driver reports its connection to the console as online or offline
+  to Director.
+
 ## 1.1 "RadAway", build 84 (2026-12-09)
 
 ### Fixed

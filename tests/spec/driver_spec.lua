@@ -4,7 +4,7 @@ package.path = "src/xbox_series_x/?.lua;" .. package.path
 describe("driver glue", function()
 	it("starts, reads rooms, runs actions without raising", function()
 		local timers, persisted, updated, listeners = {}, {}, {}, {}
-		_G.Properties = { ["Client ID"] = "abc", ["Live ID"] = "fd00112233445566", ["Debug Mode"] = "Off" }
+		_G.Properties = { ["Client ID"] = "abc", ["Live ID"] = "fd00112233445566", ["IP Address"] = "10.0.2.160", ["Debug Mode"] = "Off" }
 		_G.C4 = {
 			UpdateProperty = function(_, k, v) updated[k] = v; Properties[k] = v end,
 			GetDriverConfigInfo = function() return "9" end,
@@ -27,7 +27,11 @@ describe("driver glue", function()
 			end,
 			JsonDecode = function() return {} end,
 			CreateNetworkConnection = function() end,
-			NetConnect = function() end,
+			-- as Director on OS 3.4.3: a 4th argument is nGrowBytes and must be a number
+			NetConnect = function(_, ...)
+				local grow = select(4, ...)
+				if grow ~= nil and type(grow) ~= "number" then error("nGrowBytes should be a number", 2) end
+			end,
 			NetDisconnect = function() end,
 			SendToNetwork = function() end,
 		}
@@ -118,5 +122,38 @@ describe("driver glue", function()
 		_G.print = real_print
 		package.loaded["xbox.monitor"] = real_monitor
 		assert(ok, err)
+	end)
+end)
+
+describe("driver going away (AV guideline G55)", function()
+	it("closes an open remote session with a Disconnect and drops the bindings", function()
+		local disconnected = {}
+		_G.Properties = { ["Client ID"] = "", ["Live ID"] = "FD00112233445566", ["IP Address"] = "10.0.2.160",
+			["Debug Mode"] = "Off" }
+		_G.C4 = setmetatable({
+			UpdateProperty = function(_, k, v) Properties[k] = v end,
+			GetDriverConfigInfo = function() return "9" end,
+			GetProxyDevices = function() return 501 end,
+			SetTimer = function() return { Cancel = function() end } end,
+			PersistGetValue = function() end,
+			GetDevicesByC4iName = function() return {} end,
+			NetDisconnect = function(_, b, port) disconnected[#disconnected + 1] = b .. ":" .. port end,
+		}, { __index = function() return function() end end })
+		local real_print = print
+		_G.print = function() end
+		local closed
+		local ok, err = pcall(function()
+			dofile("src/xbox_series_x/driver.lua")
+			OnDriverLateInit()
+			local Remote = require("xbox.remote")
+			local real_close = Remote.close
+			Remote.close = function(self, why, send) closed = { why = why, send = send } return real_close(self, why, send) end
+			OnDriverDestroyed()
+			Remote.close = real_close
+		end)
+		_G.print = real_print
+		assert(ok, err)
+		assert.same({ send = true }, closed)
+		assert.truthy(table.concat(disconnected, " "):find("6001:5050", 1, true))
 	end)
 end)
