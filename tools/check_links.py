@@ -128,7 +128,7 @@ HTML_BLOCKS = (
         re.compile(r"</(?:pre|script|style|textarea)>", re.IGNORECASE),
         True,
     ),
-    (re.compile(r"<!--"), re.compile(r"-->"), False),
+    (re.compile(r"<!--"), re.compile(r"--!?>"), False),  # HTML also ends a comment at --!>
     (re.compile(r"<\?"), re.compile(r"\?>"), False),
     (re.compile(r"<![A-Za-z]"), re.compile(r">"), False),
     (re.compile(r"<!\[CDATA\["), re.compile(r"\]\]>"), False),

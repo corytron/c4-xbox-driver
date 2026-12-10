@@ -145,7 +145,7 @@ UNTRUSTED = (
 # What driver.log writes escaped: the C0 and C1 control characters but tab and newline, and the
 # Unicode separators and bidirectional marks of UNSAFE_TEXT, so that no shipped line can move a
 # terminal's cursor, colour or reorder what follows it when the log is read.
-CONTROL_RE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f؜‎‏  ‪-‮⁦-⁩]")
+CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]")
 
 
 def escape_controls(text):
