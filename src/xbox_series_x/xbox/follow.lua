@@ -10,7 +10,7 @@
 --   fw:confirm(cb)        before the monitor reports a sleep: cb(true) when the stored Live ID
 --                         answered the broadcast (awake elsewhere: not a sleep; the address is
 --                         then looked up), cb(false) otherwise (a sleep)
---   fw:check()            the monitor's hook while the console is asleep, lost or mismatched: at
+--   fw:check(why)         the monitor's hook while the console is asleep, lost or mismatched: at
 --                         most once per MOVED_CHECK s, the broadcast; the stored Live ID awake
 --                         means it moved, so its address is looked up
 --   fw:find(why)          one address lookup (SSDP, then each candidate's own answer), at most
@@ -124,9 +124,12 @@ function Fw:confirm(cb)
 	end)
 end
 
-function Fw:check()
+function Fw:check(why)
 	local now = self.env.now()
 	if self.stopped or (self.last_check and now - self.last_check < Fw.MOVED_CHECK) then return end
+	-- "unknown" with both set means the link to the address is not up yet (start, reconnect): no
+	-- sign of a move (#25: a search ran at every start).
+	if why == "unknown" and self.env.live_id() and self.env.ip() then return end
 	self.last_check = now
 	local want = self.env.live_id()
 	if not want or not self.env.ip() then return self:find("Live ID or IP Address empty") end

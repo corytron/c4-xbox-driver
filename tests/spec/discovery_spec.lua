@@ -207,6 +207,14 @@ describe("follow", function()
 		for _ = 1, 12 do fw:find("test") env.run(1) end
 		assert.equal(2, n)
 	end)
+	it("an unknown reading with both set is no reason to search (#25)", function()
+		local props = { live_id = ID, ip = "10.0.2.160" }
+		local n = 0
+		local fw, env = follower(props, function() n = n + 1 return {} end, none)
+		fw:check("unknown")
+		env.run(5)
+		assert.equal(0, n)
+	end)
 	it("checks for a move at most every MOVED_CHECK s", function()
 		local props = { live_id = ID, ip = "10.0.2.160" }
 		local n = 0

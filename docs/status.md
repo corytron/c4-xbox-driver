@@ -56,11 +56,6 @@ Detail and dates in [`power-design.md`](power-design.md).
 
 ## Open
 
-- **Fast Navigator presses** once left the Xbox unresponsive (2026-12-09,
-  about 18:42, probably during a File > Refresh Navigators); the driver
-  logged no error. Not reproduced yet; to be retried with Debug Mode On.
-- **Small nits** (#25): doubled log lines, a WakeUp sent to an awake console,
-  Last Room Action times about 2 s early.
 - **The proxy's POWER_STATE variable stays 0** while the console is awake;
   nothing visible depends on it (section 13f).
 - **Skip forward and back were not separately pressed** on hardware; the

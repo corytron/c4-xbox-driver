@@ -107,3 +107,37 @@ describe("room follows console", function()
 		assert.are.equal(0, count("select"))
 	end)
 end)
+
+describe("room texts (#25)", function()
+	local function bare()
+		local env = fake.new()
+		local said = {}
+		local room = Room.new({
+			clock = function() return math.floor(env.t * 1000) end,
+			timers = { after = function(ms, fn) return env.after(ms / 1000, fn) end, cancel = function(h) if h then h() end end },
+			actions = { last_action = function(t) said[#said + 1] = t end },
+		})
+		room:on_settings({ automation = "On", switch_from_other = "Yes", room_off_delay_s = 2,
+			sleep_at_room_off = false, wake_on_room_select = false, sleep_after_airplay_s = 0,
+			proxy_id = PROXY, room_id = ROOM })
+		room:on_room_variable(1000, tostring(PROXY))
+		room:on_power("awake", "push")
+		env.run(30)
+		return env, room, said
+	end
+	it("a sleep that is Control4's own after Room Off says so", function()
+		local env, room, said = bare()
+		room:on_room_variable(1000, "0")
+		room:own_command("sleep")
+		env.run(3)
+		room:on_power("asleep", "push")
+		assert.equal("Control4 put the Xbox to sleep: the room was turned off", said[#said])
+	end)
+	it("a sleep with the room already off says the room is off", function()
+		local env, room, said = bare()
+		room:on_room_variable(1000, "0")
+		env.run(30)
+		room:on_power("asleep", "push")
+		assert.equal("Room left as it is: the room is already off", said[#said])
+	end)
+end)

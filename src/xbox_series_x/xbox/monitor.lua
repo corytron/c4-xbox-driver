@@ -104,7 +104,7 @@ function M:result(st)
 	end
 	self.hold = nil
 	if self.follow then
-		if st == "mismatch" then self.follow:find("another console at the address") else self.follow:check() end
+		if st == "mismatch" then self.follow:find("another console at the address") else self.follow:check("unknown") end
 	end
 	self:tell("lost")
 end
