@@ -273,7 +273,13 @@ start = function(self, cmd)
 	if cmd.kind == "on" and not cmd.checked and self.env.presence and self.env.presence.state == "awake" then
 		return check_local(self, function(st)
 			if self.cmd ~= cmd then return end
-			if st == "awake" then return done(self, cmd, "on: console already awake (answered on the LAN), nothing sent") end
+			if st == "awake" then
+				-- room.lua still hears that Control4 asked for the console: its own-wake guard damps the
+				-- room commands of a quick wake and sleep (simulation: without it the automation cap
+				-- tripped and sleeps were missed, seed 1 trial 307)
+				if self.env.sent then self.env.sent(cmd.kind, cmd.origin) end
+				return done(self, cmd, "on: console already awake (answered on the LAN), nothing sent")
+			end
 			cmd.checked = true
 			start(self, cmd)
 		end)
