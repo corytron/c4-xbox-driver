@@ -12,6 +12,6 @@
 # without .c4z.
 environment: house
 release: v1.1
-build: 82
+build: 84
 drivers: xbox_series_x
 debug_mode: Off

@@ -14,6 +14,8 @@ listed; what a prerelease brought is in the release that follows it.
 
 ## Unreleased
 
+## 1.1 "RadAway", build 84 (2026-12-09)
+
 ### Fixed
 
 - After an update, **Remote Status** could still read Connected from before
