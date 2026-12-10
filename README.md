@@ -91,10 +91,9 @@ release changed is in the [changelog](CHANGELOG.md).
 
 The [manual](docs/driver-manual.md), "What you need", has the details.
 
-- A Control4 controller on **OS 3.4.1 or newer**, and Composer Pro. The
-  driver declares OS 3.3.0 as its minimum, but the remote needs the
-  lua-openssl library that controllers carry from OS 3.4.1; awake and
-  asleep, room follow and cloud power do not. Tested on OS 3.4.3 with
+- A Control4 controller on **OS 3.4.1 or newer**, and Composer Pro (the
+  driver declares 3.4.1: the remote and the sign-in need the lua-openssl
+  library that controllers carry from that version). Tested on OS 3.4.3 with
   Composer Pro 3.4.2; OS 4.x has not been tried.
 - An **Xbox Series X** on the same network as the controller, preferably
   on Ethernet. No fixed address is needed: the driver finds the console on

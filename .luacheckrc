@@ -42,7 +42,7 @@ files["tests/fixtures"] = {
 
 -- driver_spec.lua dofile()s driver.lua, which defines the DriverWorks entry points as globals.
 files["tests/spec/driver_spec.lua"] = {
-	globals = { "OnDriverLateInit", "OnWatchedVariableChanged", "ReceivedFromProxy", "ExecuteCommand" },
+	globals = { "OnDriverLateInit", "OnDriverDestroyed", "OnWatchedVariableChanged", "ReceivedFromProxy", "ExecuteCommand" },
 }
 files["tests/spec/driver_devloop_spec.lua"] = {
 	globals = { "OnDriverLateInit", "OnPropertyChanged" },

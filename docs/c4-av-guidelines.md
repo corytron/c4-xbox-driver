@@ -106,9 +106,9 @@ Columns: **Id** (never reused or renumbered); **Requirement** (our words);
 | G25 | Binding ids stay in their documented ranges and types (control, proxy, audio and video, network, room). | FUND `11_connections/_1-OVERVIEW.md`; XML `15_common_xml/_34-connections.md` | Proxy 5001 (type 2), HDMI Out 2000 (video, type 5) and HDMI Audio Out 4000 (audio, type 6), all in their documented ranges. | Met |
 | G26 | A room connection uses id 7000 and the classes of what it carries (`VIDEO_SELECTION`, `AUDIO_SELECTION`, `AUDIO_VOLUME`); Composer's automatic room binding expects that id. | PP BP `_2-AUTOBINDINGSANDTVDRIVERS.md`; XML `15_common_xml/_34-connections.md` | No room connection (7000): there is no volume route (D3). | Not applicable, because the driver has no volume |
 | G27 | Network I/O through documented calls: a TCP client object for a long-lived connection, a dynamic network binding for UDP; a device on a static binding is addressed by the dealer on Composer's Network tab. | API `14_lua_tcp_client/_1-Overview.md`; API `32_serial_network_device/_1-CreateNetworkConnection.md`, `_25-NetPortOptions.md`, `_23-NetConnect.md`, `_20-SendToNetwork.md`; C4-NETTAB (as read by AWOL) | A UDP dynamic binding (6001) to the console's port 5050 at the **IP Address** property for discovery and the SmartGlass session; Xbox Live over `C4:url`. The address is typed by the dealer, as the console must have a fixed address. | Met |
-| G28 | Suppress connection events, so that Director does not fire device online and offline events that make rooms clear their media cache. | API `7_event/_8-SupressingSystemEvents.md`; API `32_serial_network_device/_23-NetConnect.md` | The UDP binding's connection events are not suppressed in the code; no room media list has been seen to flicker on the house. | Open |
-| G29 | Report a network binding's state with `C4:SetBindingStatus`, or Composer's network tools show it offline. | API `32_serial_network_device/_17-SetBindingStatus.md` | `C4:SetBindingStatus` is not called for the UDP binding. | Open |
-| G30 | Connections may only be added in an update, never removed, retyped or redefined. | FUND `14_updating_released_drivers/_2-DRIVERUPDATECONSIDERATIONS.md` | The frame (proxy, connections, capabilities, event ids and names, variable order) is frozen by the device on the house; `tests/spec/driver_spec.lua` and the release checklist section 0 hold it ([`release-checklist.md`](release-checklist.md)). | Met |
+| G28 | Suppress connection events, so that Director does not fire device online and offline events that make rooms clear their media cache. | API `7_event/_8-SupressingSystemEvents.md`; API `32_serial_network_device/_23-NetConnect.md` | `C4:NetConnect(6001, 5050, "UDP", true)` states the suppression (also Director's default for a Lua NetConnect). | Met (#11) |
+| G29 | Report a network binding's state with `C4:SetBindingStatus`, or Composer's network tools show it offline. | API `32_serial_network_device/_17-SetBindingStatus.md` | `C4:SetBindingStatus(6001, ...)` follows the UDP binding's ONLINE/OFFLINE. | Met (#11) |
+| G30 | Connections may only be added in an update, never removed, retyped or redefined. | FUND `14_updating_released_drivers/_2-DRIVERUPDATECONSIDERATIONS.md` | The frame (proxy, connections, capabilities, event ids and names, action commands, variable order) is frozen by the device on the house; `tests/spec/frame_spec.lua` fails on a change or a removal ([`release-checklist.md`](release-checklist.md) section 0). | Met |
 
 ### 2.5 Composer surface
 
@@ -148,11 +148,11 @@ Columns: **Id** (never reused or renumbered); **Requirement** (our words);
 | G52 | Never block Director: network I/O through callbacks, waits through timers, never a loop that spins. | API `14_lua_tcp_client/_1-Overview.md`; API `34_timer/_1-SetTimer.md` | Network I/O through callbacks and timers; the crypto is lua-openssl (native). No spinning loops. | Met |
 | G53 | Initialise in two steps: `OnDriverInit` only for what the safe-usage table allows, the rest in `OnDriverLateInit`, by init type. | FUND `28_api_specific_info/_2-DRIVERINIT.md`; API `22_miscellaneous/_25.2-SafeUsageTable.md` | Variables in `OnDriverInit`; the UDP binding, room listeners, timers and the monitor in `OnDriverLateInit`. | Met |
 | G54 | After a start or an update, learn the device's state and do not act on it. | PP BP `_1-AVPATHINGUNSOLICITEDNOTIFICATIONSANDCONTROL4UI.md` (commands come from Control4's UI); FUND `24_persisting_driver_data/_1-PERSISTINGDRIVERDATA.md` (runtime state is not kept) | A start, an update or a reconnect takes a reading and never acts on it; overnight update wakes do not answer discovery, so the room never turns on at night ([`power-design.md`](power-design.md), section 13e). | Met |
-| G55 | Clean up in `OnDriverDestroyed`: cancel timers, close connections. | API `22_miscellaneous/_24-OnDriverDestroyed.md`; FUND `28_api_specific_info/_3-DRIVERINIANDDESTRUCT.md` | There is no `OnDriverDestroyed` in the driver: an update or reload drops the SmartGlass session without a Disconnect and the console times it out. It has not been measured whether a reconnect straight after an update is delayed. Worth adding (it would close the session and the UDP binding). | Open (not met) |
+| G55 | Clean up in `OnDriverDestroyed`: cancel timers, close connections. | API `22_miscellaneous/_24-OnDriverDestroyed.md`; FUND `28_api_specific_info/_3-DRIVERINIANDDESTRUCT.md` | `OnDriverDestroyed` closes an open SmartGlass session with its Disconnect (AppClose), stops the monitor and the console search, and drops the network bindings; Director kills the timers. | Met (#11) |
 | G56 | Persist settings, not runtime state; do not write persisted values for nothing. | FUND `24_persisting_driver_data/_1-PERSISTINGDRIVERDATA.md`; API `26.5_persistence/_4-PersistSetValue.md` | Tokens and the console's identity are persisted; the last power state never is. | Met |
 | G57 | While the device is unreachable, say so (status, a variable, an event) and drop what can no longer be done, with a reason. | FUND `23_command_handling_and_dropped_connections/_1-COMMANDHANDLINGANDDROPPEDCONNECTIONS.md` | Asleep, Unknown (no answer yet or another console answered) and the cloud-side failures are told apart on Power State, Last Command and Remote Status. | Met |
 | G58 | Follow the device when its address changes, or say plainly that it does not. | API `32_serial_network_device/_16-SetBindingAddress.md`, `_28-OnNetworkBindingChanged.md` (for a static binding) | The driver finds the console (SSDP, then a unicast SmartGlass discovery naming its Live ID) and writes **IP Address** when it answers elsewhere with the same Live ID; a sleep is believed only after a broadcast check finds it silent everywhere ([`discovery-design.md`](discovery-design.md)). A different console at the address reads Unknown and starts a search. | Met (#17) |
-| G59 | Use the controller's documented crypto calls where they exist, check them at run time, and say plainly when none is available. | API `6_encryption/_9-Hash.md`, `_10-HMAC.md`, `_8-GetSupportedDigests.md` | lua-openssl (`require 'openssl'`, controller OS 3.4.1 or later on the house) for ECDH P-256, AES-128-CBC and HMAC-SHA256; no fallback in plain Lua. The minimum OS in `driver.xml` is 3.3.0, so on 3.3.x to 3.4.0 the remote and sign-in cannot work. | Departed: no fallback (D7) |
+| G59 | Use the controller's documented crypto calls where they exist, check them at run time, and say plainly when none is available. | API `6_encryption/_9-Hash.md`, `_10-HMAC.md`, `_8-GetSupportedDigests.md` | lua-openssl (`require 'openssl'`, controller OS 3.4.1 or later) for ECDH P-256, AES-128-CBC and HMAC-SHA256; no fallback in plain Lua; `minimum_os_version` is 3.4.1. | Departed: no fallback (D7) |
 
 ### 2.8 Updating a released driver
 
@@ -162,7 +162,7 @@ Columns: **Id** (never reused or renumbered); **Requirement** (our words);
 | G61 | Properties may be added and removed between versions; retype one with care. | FUND `14_updating_released_drivers/_2-DRIVERUPDATECONSIDERATIONS.md` | Properties were added over the builds; none retyped. | Met |
 | G62 | Keep the Lua engine (the `jit` attribute) the same in every update. | FUND `14_updating_released_drivers/_2-DRIVERUPDATECONSIDERATIONS.md`; FUND `7_driverworks_and_luajit/_1-OS3LUAJIT.md`; XML `15_common_xml/_71-script.md` | DriverWorks with the default engine, unchanged. | Met |
 | G63 | Raise `<version>` and the modified date with every build, and keep a changelog in the documentation. | FUND `14_updating_released_drivers/_2-DRIVERUPDATECONSIDERATIONS.md`; XML `15_common_xml/_24-modified.md`, `_25-version.md` | `<version>` is the commit count; the changelog is at the end of the Documentation tab. | Met |
-| G64 | Declare a minimum OS; check the OS at run time too; know which features are newer than the minimum. | FUND `14_updating_released_drivers/_1-UPDATINGRELEASEDDRIVERS.md`; API `9_helper/_9.5-getroomid.md` (an example of a 4.1 call) | `minimum_os_version` 3.3.0; lua-openssl from 3.4.1 is the real floor for the remote and sign-in (D7). | Departed: stated floor below the real one (D7) |
+| G64 | Declare a minimum OS; check the OS at run time too; know which features are newer than the minimum. | FUND `14_updating_released_drivers/_1-UPDATINGRELEASEDDRIVERS.md`; API `9_helper/_9.5-getroomid.md` (an example of a 4.1 call) | `minimum_os_version` 3.4.1, the real floor (lua-openssl for the remote and sign-in). | Met (#11) |
 | G65 | New hardware or a new control protocol gets a new driver with its own name and file name, not an update. | FUND `14_updating_released_drivers/_2-DRIVERUPDATECONSIDERATIONS.md` | Another console or protocol would be a new driver. | Met |
 | G66 | Update in place: every binding, property and programming line is kept; deleting and re-adding loses them. | FUND `14_updating_released_drivers/_2-DRIVERUPDATECONSIDERATIONS.md` | Every install on the house is an update in place; the manual and the Composer checklist say never to re-add ([`composer-checklist.md`](composer-checklist.md), step 2). | Met |
 | G67 | `<replaces>` makes Director remove the named driver from the project without warning. | XML `15_common_xml/_33.5-replaces.md` | Never declared. | Met |
@@ -180,9 +180,9 @@ Columns: **Id** (never reused or renumbered); **Requirement** (our words);
 
 | Status | Rows |
 |---|---|
-| Met | 48 |
-| Departed | 9 (G3, G6, G10, G16, G17, G46, G47, G59, G64) |
-| Open | 3 (G28, G29, G55) |
+| Met | 52 |
+| Departed | 8 (G3, G6, G10, G16, G17, G46, G47, G59) |
+| Open | 0 |
 | Not applicable | 11 (G4, G18, G19, G20, G21, G22, G26, G43, G68, G69, G70) |
 
 ## 3. Departures
@@ -213,12 +213,10 @@ guidance expects, with the reason. Numbers are never reused.
   sleeping console ([`power-design.md`](power-design.md), sections 11 and 12).
 - **D6. (Withdrawn, #17.)** The address was typed and not followed; the
   driver now finds and follows the console (G58 met).
-- **D7. lua-openssl is the only crypto, and the stated minimum OS is lower
-  than the real one** (G59, G64). The SmartGlass session needs ECDH P-256,
-  AES-CBC and HMAC-SHA256; lua-openssl provides them from controller OS
-  3.4.1. `driver.xml` keeps 3.3.0, which is what the first builds declared
-  and cannot be raised for a device already installed without a decision;
-  the manual says 3.4.1.
+- **D7. lua-openssl is the only crypto** (G59). The SmartGlass session needs
+  ECDH P-256, AES-CBC and HMAC-SHA256; lua-openssl provides them from
+  controller OS 3.4.1, which `driver.xml` declares as the minimum since 1.2
+  (#11; G64 met).
 
 ## 4. How to use this checklist
 

@@ -61,8 +61,6 @@ Detail and dates in [`power-design.md`](power-design.md).
 - **Skip forward and back were not separately pressed** on hardware; the
   owner waived the check (same path as the verified Play, Pause, Stop, scan,
   record).
-- **No `OnDriverDestroyed`**: an update or reload does not send a Disconnect
-  to an open session ([`c4-av-guidelines.md`](c4-av-guidelines.md) G55).
 - **Review items not fixed** (minor, LAN-only): header-only datagrams refresh
   the dead timer, no replay suppression
   ([`reviews/remote-2026-12-08.md`](reviews/remote-2026-12-08.md)).

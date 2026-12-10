@@ -15,7 +15,7 @@
 	<composer_categories>
 		<category>Audio/Video</category>
 	</composer_categories>
-	<minimum_os_version>3.3.0</minimum_os_version>
+	<minimum_os_version>3.4.1</minimum_os_version>
 	<proxies qty="1">
 		<proxy proxybindingid="5001" primary="True" name="Xbox Series X" image_source="c4z" small_image="images/devices_sm/xbox_series_x_16.png" large_image="images/devices_lg/xbox_series_x_32.png">media_player</proxy>
 	</proxies>
