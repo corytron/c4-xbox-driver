@@ -18,7 +18,7 @@ Control4 DriverWorks driver "Series X Media Source (community)" for an Xbox Seri
 - `tools/setup-checks.sh` once, then `tools/check.sh` before every commit (CI's jobs; `--strict`, `--only <name>...`; `fake` needs `local/sgvenv`). Alone: `luacheck src tests tools`, `busted tests`, `local/sgvenv/bin/python -m pytest tools/fake_xbox -q`.
 - `tools/build.sh` → `build/xbox_series_x.c4z`; `--dev` adds the dev loop (never production, never hand out).
 - Dev loop: `tools/devserver.py` (8086), `tools/devctl.py`, `docs/dev-loop.md`. Key `~/.config/c4-xbox-driver/devkey`: never print or commit.
-- VM research tools: `tools/discover.py`, `probe.py`, `watch_signals.py`, `signin.py`, `command.py`, `sg_probe.py`, `sg_lua_remote.lua` (the driver's own Lua over real UDP), `tools/fake_xbox/`. Output under `local/`.
+- VM research tools: `tools/discover.py`, `probe.py`, `watch_signals.py`, `signin.py`, `command.py`, `sg_probe.py`, `wake_watch.py` (long-running wake recorder, a user service), `sg_lua_remote.lua` (the driver's own Lua over real UDP), `tools/fake_xbox/`. Output under `local/`.
 - Deploy (`docs/cicd-gitops-design.md`): the house runs a GitHub release; `python3 tools/deploy.py start|done|failed|status|record`; off-tool installs via `python3 -I tools/serve_install.py <packages>` (8102) then `deploy.py record --no-manifest`.
 - Board: 8 "Xbox driver" (`gh project item-add 8 --owner corytron --url <issue>`).
 - State: `docs/status.md`. Index: `docs/README.md`. Facts: `docs/power-design.md` §13-§13f, `docs/remote-plan.md`, `docs/remote-contract.md`.

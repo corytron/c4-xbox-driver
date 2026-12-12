@@ -322,6 +322,8 @@ The console sends nothing between the channel responses and our first key (Pytho
 
 `tools/probe.py --every 5` against the console from 21:16 (it went to sleep) until the log ended at 09:56: no discovery answer in about 8,000 probes, so any overnight update wakes in Sleep mode are silent on UDP 5050. Over the same night `watch_signals.py` saw no SSDP from the console, only TCP 2869/10247 flapping between open and filtered all night (not a wake sign). Room follow, which reads awake from discovery, would not have turned the room on at night. It is on again from build 54.
 
+**Not every night (2026-12-12):** at about 05:00 the console answered discovery on its own and room follow turned the room on; it slept again by 05:01:51. One silent night did not cover every update wake. Open in #44, recorded by `tools/wake_watch.py`.
+
 ### 13f. Navigator buttons and media commands (2026-12-09, builds 51-59) [verified]
 
 Owner watching, through the house controller (the Xbox's room, iPhone Control4 app):
