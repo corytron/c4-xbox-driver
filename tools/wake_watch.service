@@ -1,0 +1,16 @@
+# systemd --user unit for tools/wake_watch.py (docs/edge-cases-xbox.md A3). Install:
+#   ln -sf "$PWD/tools/wake_watch.service" ~/.config/systemd/user/ && systemctl --user daemon-reload
+#   systemctl --user enable --now wake_watch     (needs loginctl linger to outlive the login)
+[Unit]
+Description=Xbox wake watcher (c4-xbox-driver research tool)
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/projects/c4-xbox-driver
+ExecStart=/usr/bin/python3 -u tools/wake_watch.py
+Restart=always
+RestartSec=30
+Nice=10
+
+[Install]
+WantedBy=default.target
