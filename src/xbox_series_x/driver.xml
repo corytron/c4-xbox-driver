@@ -275,5 +275,7 @@
 		<event><id>2</id><name>Xbox Slept</name><description>When NAME sees the Xbox go to sleep on the network</description><sort_order>1</sort_order></event>
 		<event><id>3</id><name>Turned Room On</name><description>When NAME turns the room on to the Xbox</description><sort_order>2</sort_order></event>
 		<event><id>4</id><name>Turned Room Off</name><description>When NAME turns the room off after the Xbox slept</description><sort_order>3</sort_order></event>
+		<event><id>5</id><name>Xbox Did Not Wake</name><description>When NAME asked the Xbox to wake (a room selected it, or Power On) and it did not; Last Command says why</description><sort_order>4</sort_order></event>
+		<event><id>6</id><name>Xbox Did Not Sleep</name><description>When NAME asked the Xbox to sleep (the room was turned off, or Power Off) and it did not; Last Command says why</description><sort_order>5</sort_order></event>
 	</events>
 </devicedata>

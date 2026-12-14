@@ -190,6 +190,7 @@ Automatic = safe and undoable. Offered = shown in a property or action, applied 
 | 17 | Rate limiting or 429 | Unknown limits | Automatic: honour `Retry-After`, backoff, minimum gap between commands; no extra polling |
 | 18 | Local wake lands but the cloud still says standby | Cloud state lags | Automatic: report "sent", confirm with a few short reads, then stop. Forbidden: sending off from a stale cloud state |
 | 19 | Microsoft closes the Azure client's access or the registration is deleted | Sign-in fails with an AADSTS error | Automatic: status shows the error. Offered: re-register and paste a new client id. The retired Xbox client id `00000000402b5328` now returns AADSTS700016 [documented] |
+| 20 | Xbox Live cannot pass the command to the console (`ErrorCallingWNS` in a 200 answer, #49) | Lasted minutes on the house while the LAN path was fine; cause unknown | Automatic: the normal retries, then a plain Last Command with the hint and the Xbox Did Not Wake / Did Not Sleep event. Forbidden: endless retries; the local 0xDD02 (does not wake this console) |
 
 ## 6. Hardware test plan
 

@@ -75,6 +75,8 @@ Shows an Xbox Series X as a media source in your Control4 room, reads from the c
 | Xbox Slept | The driver sees the console go to sleep. |
 | Turned Room On | The driver turned the room on to the Xbox. |
 | Turned Room Off | The driver turned the room off after the console slept. |
+| Xbox Did Not Wake | The driver asked the console to wake (a room selected it, or Power On) and it did not; Last Command says why. Use it for a notification. |
+| Xbox Did Not Sleep | The driver asked the console to sleep (the room was turned off, or Power Off) and it did not; Last Command says why. |
 
 The driver also keeps two variables, POWER_STATE and AWAKE, that programming can read. Events never fire for the first reading after the driver starts or is updated.
 
@@ -152,6 +154,7 @@ The sign-in is stored encrypted on the controller and survives updates and resta
 | Sign-in Status stays "Waiting for code" after you entered the code | The "Allow this app to access your info?" page was not accepted (or was closed). Run Start Xbox Live Sign-in again, enter the new code, and tap Accept on that page. |
 | Sign-in Status: Not signed in (the code expired) | The code was not entered within 15 minutes: run Start Xbox Live Sign-in again and use the new code. |
 | Power On or Power Off does nothing | Sign-in Status; Last Command names the reason (sign-in needed, Remote features off, console not in this account, cloud unreachable). |
+| Last Command: "Xbox Live could not reach the console" | Xbox Live accepted the command but could not pass it to the console, even after three tries; the cause is on the console's or Microsoft's side. Wake it with the controller; the room is already on to the Xbox. |
 | After a driver update a capability change is not seen | Reboot the controller from System Manager, then File > Refresh Navigators. |
 | Something else | Set Debug Mode to On, repeat the problem, read the Lua tab, then set it back to Off. Remove addresses, Live IDs, codes and tokens before posting a log anywhere. |
 

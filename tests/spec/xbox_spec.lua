@@ -177,6 +177,39 @@ describe("power", function()
 		assert.are.equal(3, env.count("/commands"))
 		assert.truthy(power.note:find("3 tries"))
 	end)
+	it("retries ErrorCallingWNS, then says what to do and fires the failure event (#49)", function()
+		local env, _, power = setup()
+		local cloud, failed = env.answer, {}
+		env.failed = function(kind, text) failed[#failed + 1] = kind .. ": " .. text end
+		env.answer = function(req)
+			if req.url:find("/commands") then
+				return { ok = true, code = 200, json = { status = { errorCode = "ErrorCallingWNS" } } }
+			end
+			return cloud(req)
+		end
+		power:request("on", "room")
+		env.run(120)
+		assert.are.equal(3, env.count("/commands"))
+		assert.are.equal("on failed: WakeUp: Xbox Live could not reach the console (3 tries): wake it with the controller",
+			power.note)
+		assert.same({ "on: " .. power.note }, failed)
+	end)
+	it("a WakeUp that lands on the second try fires no failure", function()
+		local env, _, power = setup()
+		local cloud, n, failed = env.answer, 0, 0
+		env.failed = function() failed = failed + 1 end
+		env.answer = function(req)
+			if req.url:find("/commands") then
+				n = n + 1
+				if n == 1 then return { ok = true, code = 200, json = { status = { errorCode = "ErrorCallingWNS" } } } end
+			end
+			return cloud(req)
+		end
+		power:request("on", "room")
+		env.run(40)
+		assert.are.equal(2, env.count("/commands"))
+		assert.are.equal(0, failed)
+	end)
 	it("never sends an off more than 60 s after the request", function()
 		local env, _, power = setup()
 		local cloud = env.answer

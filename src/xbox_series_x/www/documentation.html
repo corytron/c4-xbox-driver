@@ -109,6 +109,8 @@ img { max-width: 100%; }
 <tr><td>Xbox Slept</td><td>The driver sees the console go to sleep.</td></tr>
 <tr><td>Turned Room On</td><td>The driver turned the room on to the Xbox.</td></tr>
 <tr><td>Turned Room Off</td><td>The driver turned the room off after the console slept.</td></tr>
+<tr><td>Xbox Did Not Wake</td><td>The driver asked the console to wake (a room selected it, or Power On) and it did not; Last Command says why. Use it for a notification.</td></tr>
+<tr><td>Xbox Did Not Sleep</td><td>The driver asked the console to sleep (the room was turned off, or Power Off) and it did not; Last Command says why.</td></tr>
 </table>
 <p>The driver also keeps two variables, POWER_STATE and AWAKE, that programming can read. Events never fire for the first reading after the driver starts or is updated.</p>
 <h2 id="the-navigator-buttons">The Navigator buttons</h2>
@@ -174,6 +176,7 @@ img { max-width: 100%; }
 <tr><td>Sign-in Status stays &quot;Waiting for code&quot; after you entered the code</td><td>The &quot;Allow this app to access your info?&quot; page was not accepted (or was closed). Run Start Xbox Live Sign-in again, enter the new code, and tap Accept on that page.</td></tr>
 <tr><td>Sign-in Status: Not signed in (the code expired)</td><td>The code was not entered within 15 minutes: run Start Xbox Live Sign-in again and use the new code.</td></tr>
 <tr><td>Power On or Power Off does nothing</td><td>Sign-in Status; Last Command names the reason (sign-in needed, Remote features off, console not in this account, cloud unreachable).</td></tr>
+<tr><td>Last Command: &quot;Xbox Live could not reach the console&quot;</td><td>Xbox Live accepted the command but could not pass it to the console, even after three tries; the cause is on the console&#39;s or Microsoft&#39;s side. Wake it with the controller; the room is already on to the Xbox.</td></tr>
 <tr><td>After a driver update a capability change is not seen</td><td>Reboot the controller from System Manager, then File &gt; Refresh Navigators.</td></tr>
 <tr><td>Something else</td><td>Set Debug Mode to On, repeat the problem, read the Lua tab, then set it back to Off. Remove addresses, Live IDs, codes and tokens before posting a log anywhere.</td></tr>
 </table>

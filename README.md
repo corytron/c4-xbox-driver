@@ -304,6 +304,10 @@ not take media commands ignores them.
 - **A sleep.** The console goes to sleep. After two silent checks the
   driver fires **Xbox Slept**, waits **Room Off Delay**, and turns the room
   off only if the Xbox is still its source; then **Turned Room Off**.
+- **A wake that does not happen.** A room selects the Xbox, but Xbox Live
+  cannot pass the wake to the console. The room switches anyway, since
+  Control4 does that itself; the driver tries twice more, then fires **Xbox
+  Did Not Wake**, and Last Command says to wake it with the controller.
 - **What it holds back.** No room-on within 20 seconds after a person
   turned the room off or moved it away from the Xbox; no room change for a
   wake that Control4 itself asked for; at most 6 automatic room commands in

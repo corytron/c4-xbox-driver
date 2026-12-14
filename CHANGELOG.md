@@ -14,6 +14,18 @@ listed; what a prerelease brought is in the release that follows it.
 
 ## Unreleased
 
+### Added
+
+- Two events for programming, **Xbox Did Not Wake** and **Xbox Did Not
+  Sleep**, fire when the driver asked the console to wake or sleep and it
+  did not (for a notification).
+
+### Fixed
+
+- When Xbox Live cannot pass a wake to the console ("ErrorCallingWNS"), the
+  driver tries again twice and then says so in plain words, with what to do:
+  wake it with the controller. It used to give up at once with the raw code.
+
 ## 1.2 "Stimpak", build 88 (2026-12-09)
 
 ### Changed
