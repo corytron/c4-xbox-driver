@@ -94,17 +94,19 @@ local pump
 -- A command that ended without doing its job: Last Command says so, with the hint for a
 -- console Xbox Live could not reach, and env.failed (driver.lua) fires "Xbox Did Not Wake" or
 -- "Xbox Did Not Sleep" for programming (a notification, an announcement).
-local function failure(self, kind, text)
+-- origin: "room" (a room's ON/OFF) or "action"; driver.lua turns the room back off after a room's
+-- wake that did not happen (room.lua wake_not_done, #53).
+local function failure(self, kind, text, origin)
 	if text:find(P.ERRORS.ErrorCallingWNS, 1, true) then text = text .. ": " .. P.HINT[kind] end
 	note(self, text)
-	if self.env.failed then self.env.failed(kind, text) end
+	if self.env.failed then self.env.failed(kind, text, origin) end
 end
 
 local function done(self, cmd, text)
 	if self.cmd ~= cmd then return end
 	self.cmd = nil
 	if text and (text:find("^%a+ failed") or text:find("^%a+ dropped") or text:find("^%a+ refused")) then
-		failure(self, cmd.kind, text)
+		failure(self, cmd.kind, text, cmd.origin)
 	elseif text then
 		note(self, text)
 	end
@@ -201,9 +203,9 @@ local function watch_ended(self)
 	end
 end
 
-local function watch(self, kind)
+local function watch(self, kind, origin)
 	if self.watch and self.watch.cancel then self.watch.cancel() end
-	local w = { kind = kind, t0 = self.env.now(), n = 0 }
+	local w = { kind = kind, origin = origin, t0 = self.env.now(), n = 0 }
 	self.watch = w
 	local function step()
 		w.n = w.n + 1
@@ -222,7 +224,7 @@ local function watch(self, kind)
 				self.watch = nil
 				local last = P.READS[#P.READS]
 				failure(self, kind, kind == "off" and "console did not go to sleep (still answering after " .. last .. " s)"
-					or "console did not wake (no answer on the LAN after " .. last .. " s)")
+					or "console did not wake (no answer on the LAN after " .. last .. " s)", w.origin)
 				watch_ended(self)
 			end)
 		end)
@@ -264,9 +266,13 @@ local function send(self, cmd, header)
 		if r.ok and (ec == nil or ec == "OK") then
 			self.cmd = nil
 			note(self, name .. " accepted, checking the console")
-			watch(self, cmd.kind)
+			watch(self, cmd.kind, cmd.origin)
 			return pump(self)
 		end
+		-- Not accepted: no WakeUp/TurnOff of ours is on its way, so room.lua must not read the
+		-- console's next change as ours (xboxroom trial 548903: a TurnOff refused with
+		-- ErrorCallingWNS, then a person's own sleep taken for Control4's; the room stayed on).
+		if self.env.unsent then self.env.unsent(cmd.kind, cmd.origin) end
 		if r.ok and P.RETRY_ERRORS[ec] then return retry(self, cmd, name .. ": " .. P.ERRORS[ec]) end
 		if r.ok then
 			return done(self, cmd, cmd.kind .. " refused: " .. (P.ERRORS[ec] or tostring(ec)))
@@ -338,8 +344,11 @@ end
 
 -- Ask for a command ("on" or "off"). origin: "room" (proxy) or "action".
 function P:request(kind, origin)
+	-- An on while another on works is the same request (#25), unless an off came between them:
+	-- queued, or being worked (xboxroom trial 13451, #55: select, Room Off, select again 3.4 s
+	-- later; the second ON was dropped and the TurnOff left the room on a sleeping Xbox).
 	if kind == "on" and ((self.cmd and self.cmd.kind == "on") or (self.watch and self.watch.kind == "on"))
-		and not (self.queued and self.queued.kind == "off") then
+		and not (self.queued and self.queued.kind == "off") and not (self.cmd and self.cmd.kind == "off") then
 		self.env.log("debug", "power: on already in progress")
 		return
 	end

@@ -664,6 +664,10 @@ end
 
 function R:awake(now)
 	self:fire(room.EVENTS.WOKE)
+	-- Our TurnOff's sleep is behind us: the next sleep is a person's or the console's own
+	-- (xboxroom trial 14347: an idle sleep 11 s after our WakeUp was taken for our TurnOff, and
+	-- the room stayed on a sleeping Xbox).
+	self.own_sleep_at = nil
 	self:cast_wake(now)
 	self.wake_pending = false
 	self.want_wake_until = nil
@@ -794,6 +798,7 @@ function R:asleep(now, how)
 		self:say("Room left on: this sleep was Control4's, and the room uses the Xbox again")
 		return
 	end
+	self.room_off_why = nil -- a sleep's own reason, never a failed wake's left over
 	if cfg.room_off_delay_ms <= 0 then
 		self:room_off_due()
 		return
@@ -811,7 +816,9 @@ function R:room_off_due()
 		self:say("Room left as it is: it is no longer on the Xbox")
 		return
 	end
-	self:room_command("off", "room_off", "the Xbox went to sleep")
+	local why = self.room_off_why or "the Xbox went to sleep"
+	self.room_off_why = nil
+	self:room_command("off", "room_off", why)
 end
 
 -- #52: a state check after this driver's Wake found the box still asleep (the person slept it
@@ -822,6 +829,7 @@ function R:wake_not_done()
 	self.wake_pending = false
 	local cfg = self.cfg
 	if not cfg.automation or self.known ~= "off" or not self:on_atv() then return end
+	self.room_off_why = "the Xbox did not wake"
 	if cfg.room_off_delay_ms <= 0 then
 		self:room_off_due()
 		return
@@ -881,6 +889,16 @@ function R:own_command(kind)
 		-- its own field: the wake guard's sleep_sent_at would ignore a person's controller wake
 		-- in the 20 s after our TurnOff (xboxroom trial 5, t=6119)
 		self.own_sleep_at = now
+	end
+end
+
+-- XBOX: power.lua's WakeUp or TurnOff was not accepted (refused, an error, no answer): nothing
+-- of ours is on its way, so the console's next change is not Control4's.
+function R:own_command_undone(kind)
+	if kind == "wake" then
+		self.wake_sent_at, self.wake_pending = nil, false
+	elseif kind == "sleep" then
+		self.own_sleep_at = nil
 	end
 end
 

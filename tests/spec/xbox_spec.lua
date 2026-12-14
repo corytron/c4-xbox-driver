@@ -152,6 +152,26 @@ describe("power", function()
 		env.run(30)
 		assert.are.equal(1, env.count("/commands"))
 	end)
+	it("an on after an off, while the first WakeUp is still being checked, is not dropped (#55)", function()
+		-- xboxroom trial 13451: select, Room Off, select again 3.4 s later. The first WakeUp's check
+		-- missed the console's wake (lost answers), the room's off saw it awake and was being worked,
+		-- and the second ON was taken for the first one's: the TurnOff left the room on a sleeping Xbox.
+		local env, _, power = setup({ state = "ConnectedStandby", id = "FD00112233445566", remote = "True", lag = 2.5 })
+		local t0 = env.t
+		env.presence.check = function(_, cb) -- answers lost until 4 s, then the console as it is
+			local st = (env.t - t0 < 4 or env.console.state ~= "On") and "asleep" or "awake"
+			env.after(0.3, function() cb(st) end)
+		end
+		power:proxy_on()
+		env.run(1)
+		power:proxy_off()
+		env.run(4.4 - (env.t - t0))
+		assert.are.equal("off", power.cmd and power.cmd.kind) -- the room's off is being worked
+		assert.are.equal("on", power.watch and power.watch.kind) -- the first WakeUp's check still runs
+		power:proxy_on()
+		env.run(60)
+		assert.are.equal("On", env.console.state)
+	end)
 	it("already asleep: nothing sent", function()
 		local env, _, power = setup({ state = "ConnectedStandby", id = "FD00112233445566", remote = "True" })
 		power:request("off", "action")
@@ -177,10 +197,27 @@ describe("power", function()
 		assert.are.equal(3, env.count("/commands"))
 		assert.truthy(power.note:find("3 tries"))
 	end)
+	it("a command Xbox Live does not accept is unmarked as ours, each try (xboxroom trial 548903)", function()
+		local env, _, power = setup({ state = "On", id = "FD00112233445566", remote = "True" })
+		local cloud, marks = env.answer, {}
+		env.sent = function(kind, origin) marks[#marks + 1] = "sent " .. origin .. " " .. kind end
+		env.unsent = function(kind, origin) marks[#marks + 1] = "unsent " .. origin .. " " .. kind end
+		env.answer = function(req)
+			if req.url:find("/commands") then
+				return { ok = true, code = 200, json = { status = { errorCode = "ErrorCallingWNS" } } }
+			end
+			return cloud(req)
+		end
+		power:request("off", "room")
+		env.run(120)
+		assert.are.same({ "sent room off", "unsent room off", "sent room off", "unsent room off",
+			"sent room off", "unsent room off" }, marks)
+	end)
+
 	it("retries ErrorCallingWNS, then says what to do and fires the failure event (#49)", function()
 		local env, _, power = setup()
 		local cloud, failed = env.answer, {}
-		env.failed = function(kind, text) failed[#failed + 1] = kind .. ": " .. text end
+		env.failed = function(kind, text, origin) failed[#failed + 1] = origin .. " " .. kind .. ": " .. text end
 		env.answer = function(req)
 			if req.url:find("/commands") then
 				return { ok = true, code = 200, json = { status = { errorCode = "ErrorCallingWNS" } } }
@@ -192,7 +229,7 @@ describe("power", function()
 		assert.are.equal(3, env.count("/commands"))
 		assert.are.equal("on failed: WakeUp: Xbox Live could not reach the console (3 tries): wake it with the controller",
 			power.note)
-		assert.same({ "on: " .. power.note }, failed)
+		assert.same({ "room on: " .. power.note }, failed) -- origin room: driver.lua turns the room back off (#53)
 	end)
 	it("a WakeUp that lands on the second try fires no failure", function()
 		local env, _, power = setup()
