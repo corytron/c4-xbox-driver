@@ -892,6 +892,16 @@ function R:own_command(kind)
 	end
 end
 
+-- XBOX: power.lua's WakeUp or TurnOff was not accepted (refused, an error, no answer): nothing
+-- of ours is on its way, so the console's next change is not Control4's.
+function R:own_command_undone(kind)
+	if kind == "wake" then
+		self.wake_sent_at, self.wake_pending = nil, false
+	elseif kind == "sleep" then
+		self.own_sleep_at = nil
+	end
+end
+
 -- Room commands: verified, capped, never repeated ------------------------------
 
 function R:cap_allows(now)

@@ -197,6 +197,23 @@ describe("power", function()
 		assert.are.equal(3, env.count("/commands"))
 		assert.truthy(power.note:find("3 tries"))
 	end)
+	it("a command Xbox Live does not accept is unmarked as ours, each try (xboxroom trial 548903)", function()
+		local env, _, power = setup({ state = "On", id = "FD00112233445566", remote = "True" })
+		local cloud, marks = env.answer, {}
+		env.sent = function(kind, origin) marks[#marks + 1] = "sent " .. origin .. " " .. kind end
+		env.unsent = function(kind, origin) marks[#marks + 1] = "unsent " .. origin .. " " .. kind end
+		env.answer = function(req)
+			if req.url:find("/commands") then
+				return { ok = true, code = 200, json = { status = { errorCode = "ErrorCallingWNS" } } }
+			end
+			return cloud(req)
+		end
+		power:request("off", "room")
+		env.run(120)
+		assert.are.same({ "sent room off", "unsent room off", "sent room off", "unsent room off",
+			"sent room off", "unsent room off" }, marks)
+	end)
+
 	it("retries ErrorCallingWNS, then says what to do and fires the failure event (#49)", function()
 		local env, _, power = setup()
 		local cloud, failed = env.answer, {}
