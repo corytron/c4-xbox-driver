@@ -340,8 +340,11 @@ end
 
 -- Ask for a command ("on" or "off"). origin: "room" (proxy) or "action".
 function P:request(kind, origin)
+	-- An on while another on works is the same request (#25), unless an off came between them:
+	-- queued, or being worked (xboxroom trial 13451, #55: select, Room Off, select again 3.4 s
+	-- later; the second ON was dropped and the TurnOff left the room on a sleeping Xbox).
 	if kind == "on" and ((self.cmd and self.cmd.kind == "on") or (self.watch and self.watch.kind == "on"))
-		and not (self.queued and self.queued.kind == "off") then
+		and not (self.queued and self.queued.kind == "off") and not (self.cmd and self.cmd.kind == "off") then
 		self.env.log("debug", "power: on already in progress")
 		return
 	end

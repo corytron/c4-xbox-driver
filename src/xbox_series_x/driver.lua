@@ -348,6 +348,26 @@ function OnDriverInit()
 	pcall(C4.AddVariable, C4, "AWAKE", "0", "BOOL", true, false)
 end
 
+-- A room's wake did not happen (#53). The room is turned back off only on fresh proof that the
+-- console is asleep: it is silent at its address now, and no broadcast finds it awake elsewhere
+-- (follow:confirm, as monitor.lua before it believes a sleep). A console the driver cannot see
+-- (no network link, a moved address) is left alone: the room might be in use (xboxroom trials 147
+-- and 1321, #53: the room turned off and the Xbox slept under a person who woke it by hand).
+local function failed_room_wake()
+	presence:check(function(st)
+		if st ~= "asleep" then
+			log("info", "room: the wake did not happen, but the console is %s on the network: the room is left on", st)
+			return
+		end
+		local function asleep_here(elsewhere)
+			if elsewhere then return end
+			room:wake_not_done()
+		end
+		if follow then return follow:confirm(asleep_here) end
+		asleep_here(false)
+	end)
+end
+
 function OnDriverLateInit()
 	C4:UpdateProperty("Driver Version", C4:GetDriverConfigInfo("version"))
 	if build_kind == "dev" then C4:UpdateProperty("Driver Version", C4:GetDriverConfigInfo("version") .. "-dev") end
@@ -421,7 +441,7 @@ function OnDriverLateInit()
 	-- the room changed, or Room Follows Console is Off)
 	env.failed = function(kind, _, origin)
 		C4:FireEvent(kind == "on" and "Xbox Did Not Wake" or "Xbox Did Not Sleep")
-		if kind == "on" and origin == "room" and room then room:wake_not_done() end
+		if kind == "on" and origin == "room" and room then failed_room_wake() end
 	end
 	power = Power.new(env)
 	auth.on_signed_in = function() power:read() end
