@@ -416,7 +416,13 @@ function OnDriverLateInit()
 		if origin == "room" then room:own_command(kind == "on" and "wake" or "sleep") end
 	end
 	-- a wake or sleep that did not happen: events for programming (driver.xml 5, 6)
-	env.failed = function(kind) C4:FireEvent(kind == "on" and "Xbox Did Not Wake" or "Xbox Did Not Sleep") end
+	-- and a room's wake that did not happen turns that room back off after Room Off Delay, so it is
+	-- never left on with no picture (#53; room.lua wake_not_done: not if the console wakes meanwhile,
+	-- the room changed, or Room Follows Console is Off)
+	env.failed = function(kind, _, origin)
+		C4:FireEvent(kind == "on" and "Xbox Did Not Wake" or "Xbox Did Not Sleep")
+		if kind == "on" and origin == "room" and room then room:wake_not_done() end
+	end
 	power = Power.new(env)
 	auth.on_signed_in = function() power:read() end
 	auth:load()

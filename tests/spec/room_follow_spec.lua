@@ -29,6 +29,7 @@ local function setup(o)
 				env.after(0.04, function() room:on_room_variable(1000, "0") end)
 			end,
 			fire_event = function(name) sent[#sent + 1] = "event " .. name end,
+			last_action = function(t) sent[#sent + 1] = "say " .. t end,
 		},
 	})
 	room:on_settings({ automation = "On", switch_from_other = o.switch or "Yes", room_off_delay_s = 2,
@@ -139,5 +140,91 @@ describe("room texts (#25)", function()
 		env.run(30)
 		room:on_power("asleep", "push")
 		assert.equal("Room left as it is: the room is already off", said[#said])
+	end)
+end)
+
+-- #53: a room's wake that did not happen (Xbox Live could not reach the console) turns the room
+-- back off after Room Off Delay, so a room is never left on with no picture.
+describe("room off after a wake that did not happen (#53)", function()
+	local function asleep_room(o)
+		o = o or {}
+		local env, room, _, sent, count = setup({ state = "ConnectedStandby", source = 0 })
+		local function said() -- the room's last text
+			for k = #sent, 1, -1 do if sent[k]:sub(1, 4) == "say " then return sent[k]:sub(5) end end
+		end
+		-- a person selects the Xbox in the room; the driver's WakeUp goes out (power.lua env.sent)
+		room:on_room_variable(1000, tostring(PROXY))
+		room:own_command("wake")
+		env.run(o.until_fail or 21)
+		return env, room, sent, count, said
+	end
+
+	it("turns the room off Room Off Delay after the failure, and says why", function()
+		local env, room, _, count, said = asleep_room()
+		room:wake_not_done()
+		env.run(3)
+		assert.are.equal(1, count("off"))
+		assert.are.equal(0, room:snapshot().selected)
+		assert.equal("Turned the room off: the Xbox did not wake", said())
+	end)
+
+	it("a controller wake during the countdown keeps the room on", function()
+		local env, room, _, count = asleep_room()
+		room:wake_not_done()
+		env.console.state = "On"
+		env.run(10)
+		assert.are.equal(0, count("off"))
+		assert.are.equal(PROXY, room:snapshot().selected)
+	end)
+
+	it("a room the person already turned off is left alone", function()
+		local env, room, _, count = asleep_room()
+		room:on_room_variable(1000, "0")
+		env.run(1)
+		room:wake_not_done()
+		env.run(10)
+		assert.are.equal(0, count("off"))
+	end)
+
+	it("a room moved to another source is left alone", function()
+		local env, room, _, count = asleep_room()
+		room:on_room_variable(1000, tostring(OTHER))
+		env.run(1)
+		room:wake_not_done()
+		env.run(10)
+		assert.are.equal(0, count("off"))
+		assert.are.equal(OTHER, room:snapshot().selected)
+	end)
+
+	it("off and on again, then a second failure: the room is turned off again", function()
+		local env, room, _, count = asleep_room()
+		room:wake_not_done()
+		env.run(3)
+		assert.are.equal(1, count("off"))
+		-- the person tries again
+		room:on_room_variable(1000, tostring(PROXY))
+		room:own_command("wake")
+		env.run(21)
+		room:wake_not_done()
+		env.run(3)
+		assert.are.equal(2, count("off"))
+	end)
+
+	it("Room Follows Console Off: the room is never turned off for it", function()
+		local env, room, _, count = asleep_room()
+		room:on_settings({ automation = "Off" })
+		room:wake_not_done()
+		env.run(10)
+		assert.are.equal(0, count("off"))
+	end)
+
+	it("a later ordinary sleep gives the sleep's reason, not the failed wake's", function()
+		local env, room, _, _, said = asleep_room()
+		room:wake_not_done()
+		env.console.state = "On" -- woken by hand: the countdown is dropped
+		env.run(10)
+		env.console.state = "ConnectedStandby"
+		env.run(30)
+		assert.equal("Turned the room off: the Xbox went to sleep", said())
 	end)
 end)

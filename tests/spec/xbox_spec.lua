@@ -180,7 +180,7 @@ describe("power", function()
 	it("retries ErrorCallingWNS, then says what to do and fires the failure event (#49)", function()
 		local env, _, power = setup()
 		local cloud, failed = env.answer, {}
-		env.failed = function(kind, text) failed[#failed + 1] = kind .. ": " .. text end
+		env.failed = function(kind, text, origin) failed[#failed + 1] = origin .. " " .. kind .. ": " .. text end
 		env.answer = function(req)
 			if req.url:find("/commands") then
 				return { ok = true, code = 200, json = { status = { errorCode = "ErrorCallingWNS" } } }
@@ -192,7 +192,7 @@ describe("power", function()
 		assert.are.equal(3, env.count("/commands"))
 		assert.are.equal("on failed: WakeUp: Xbox Live could not reach the console (3 tries): wake it with the controller",
 			power.note)
-		assert.same({ "on: " .. power.note }, failed)
+		assert.same({ "room on: " .. power.note }, failed) -- origin room: driver.lua turns the room back off (#53)
 	end)
 	it("a WakeUp that lands on the second try fires no failure", function()
 		local env, _, power = setup()

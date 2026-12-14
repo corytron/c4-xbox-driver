@@ -308,6 +308,9 @@ not take media commands ignores them.
   cannot pass the wake to the console. The room switches anyway, since
   Control4 does that itself; the driver tries twice more, then fires **Xbox
   Did Not Wake**, and Last Command says to wake it with the controller.
+  With Room Follows Console On, the room is then turned back off after Room
+  Off Delay, never left on with no picture; a controller wake meanwhile keeps
+  it on, and turning the room off and on again simply tries again.
 - **What it holds back.** No room-on within 20 seconds after a person
   turned the room off or moved it away from the Xbox; no room change for a
   wake that Control4 itself asked for; at most 6 automatic room commands in

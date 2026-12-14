@@ -14,6 +14,13 @@ listed; what a prerelease brought is in the release that follows it.
 
 ## Unreleased
 
+### Changed
+
+- A room that selected the Xbox is no longer left on with no picture when
+  the wake fails: with Room Follows Console On, the driver turns the room
+  back off after Room Off Delay, unless the console was woken meanwhile or
+  the room changed. Turning the room off and on again simply tries again.
+
 ### Added
 
 - Two events for programming, **Xbox Did Not Wake** and **Xbox Did Not
