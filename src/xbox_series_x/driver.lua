@@ -450,6 +450,9 @@ function OnDriverLateInit()
 	env.sent = function(kind, origin)
 		if origin == "room" then room:own_command(kind == "on" and "wake" or "sleep") end
 	end
+	env.unsent = function(kind, origin)
+		if origin == "room" then room:own_command_undone(kind == "on" and "wake" or "sleep") end
+	end
 	-- a wake or sleep that did not happen: events for programming (driver.xml 5, 6)
 	-- and a room's wake that did not happen turns that room back off after Room Off Delay, so it is
 	-- never left on with no picture (#53; room.lua wake_not_done: not if the console wakes meanwhile,

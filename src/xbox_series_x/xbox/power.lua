@@ -269,6 +269,10 @@ local function send(self, cmd, header)
 			watch(self, cmd.kind, cmd.origin)
 			return pump(self)
 		end
+		-- Not accepted: no WakeUp/TurnOff of ours is on its way, so room.lua must not read the
+		-- console's next change as ours (xboxroom trial 548903: a TurnOff refused with
+		-- ErrorCallingWNS, then a person's own sleep taken for Control4's; the room stayed on).
+		if self.env.unsent then self.env.unsent(cmd.kind, cmd.origin) end
 		if r.ok and P.RETRY_ERRORS[ec] then return retry(self, cmd, name .. ": " .. P.ERRORS[ec]) end
 		if r.ok then
 			return done(self, cmd, cmd.kind .. " refused: " .. (P.ERRORS[ec] or tostring(ec)))
