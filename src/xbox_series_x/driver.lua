@@ -349,22 +349,37 @@ function OnDriverInit()
 end
 
 -- A room's wake did not happen (#53). The room is turned back off only on fresh proof that the
--- console is asleep: it is silent at its address now, and no broadcast finds it awake elsewhere
--- (follow:confirm, as monitor.lua before it believes a sleep). A console the driver cannot see
--- (no network link, a moved address) is left alone: the room might be in use (xboxroom trials 147
--- and 1321, #53: the room turned off and the Xbox slept under a person who woke it by hand).
+-- console is asleep: it is silent at its address now, and two searches in a row do not find it
+-- awake elsewhere (follow:confirm, as monitor.lua before it believes a sleep). A console the
+-- driver cannot see (no network link, a moved address) is left alone: the room might be in use
+-- (xboxroom trials 147 and 1321: the room turned off and the Xbox slept under a person who woke
+-- it by hand). One search can miss a moved console on a lossy network (trial 1342409), hence two.
+-- A new wake asked while the checks ran is the room's answer: the old failure is dropped (trial
+-- 1681850: a late check turned the room off 2 s into a new select).
 local function failed_room_wake()
+	local function waking()
+		return (power.cmd and power.cmd.kind == "on") or (power.watch and power.watch.kind == "on")
+			or (power.queued and power.queued.kind == "on")
+	end
+	local function act()
+		if waking() then
+			log("info", "room: the wake did not happen, but a new wake is under way: the room is left on")
+			return
+		end
+		room:wake_not_done()
+	end
 	presence:check(function(st)
 		if st ~= "asleep" then
 			log("info", "room: the wake did not happen, but the console is %s on the network: the room is left on", st)
 			return
 		end
-		local function asleep_here(elsewhere)
+		if not follow then return act() end
+		follow:confirm(function(elsewhere)
 			if elsewhere then return end
-			room:wake_not_done()
-		end
-		if follow then return follow:confirm(asleep_here) end
-		asleep_here(false)
+			follow:confirm(function(again)
+				if not again then act() end
+			end)
+		end)
 	end)
 end
 

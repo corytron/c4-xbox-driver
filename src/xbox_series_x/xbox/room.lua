@@ -664,6 +664,10 @@ end
 
 function R:awake(now)
 	self:fire(room.EVENTS.WOKE)
+	-- Our TurnOff's sleep is behind us: the next sleep is a person's or the console's own
+	-- (xboxroom trial 14347: an idle sleep 11 s after our WakeUp was taken for our TurnOff, and
+	-- the room stayed on a sleeping Xbox).
+	self.own_sleep_at = nil
 	self:cast_wake(now)
 	self.wake_pending = false
 	self.want_wake_until = nil
