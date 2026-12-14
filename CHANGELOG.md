@@ -20,11 +20,25 @@ listed; what a prerelease brought is in the release that follows it.
   Sleep**, fire when the driver asked the console to wake or sleep and it
   did not (for a notification).
 
+### Changed
+
+- A room that selected the Xbox is no longer left on with no picture when
+  the wake fails: with Room Follows Console On, the driver turns the room
+  back off after Room Off Delay, unless the console was woken meanwhile or
+  the room changed. Turning the room off and on again simply tries again.
+  If the driver cannot see the console on the network at that moment, it
+  leaves the room on rather than risk turning it off under someone using it.
+
 ### Fixed
 
 - When Xbox Live cannot pass a wake to the console ("ErrorCallingWNS"), the
   driver tries again twice and then says so in plain words, with what to do:
   wake it with the controller. It used to give up at once with the raw code.
+- Selecting the Xbox again a few seconds after Room Off could be ignored, and
+  the console then went to sleep with the room on (since 1.1).
+- A person putting the Xbox to sleep shortly after the driver woke it, right
+  after the driver had put it to sleep, could be taken for the driver's own
+  sleep, so the room stayed on.
 
 ## 1.2 "Stimpak", build 88 (2026-12-09)
 

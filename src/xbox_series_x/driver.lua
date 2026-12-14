@@ -348,6 +348,41 @@ function OnDriverInit()
 	pcall(C4.AddVariable, C4, "AWAKE", "0", "BOOL", true, false)
 end
 
+-- A room's wake did not happen (#53). The room is turned back off only on fresh proof that the
+-- console is asleep: it is silent at its address now, and two searches in a row do not find it
+-- awake elsewhere (follow:confirm, as monitor.lua before it believes a sleep). A console the
+-- driver cannot see (no network link, a moved address) is left alone: the room might be in use
+-- (xboxroom trials 147 and 1321: the room turned off and the Xbox slept under a person who woke
+-- it by hand). One search can miss a moved console on a lossy network (trial 1342409), hence two.
+-- A new wake asked while the checks ran is the room's answer: the old failure is dropped (trial
+-- 1681850: a late check turned the room off 2 s into a new select).
+local function failed_room_wake()
+	local function waking()
+		return (power.cmd and power.cmd.kind == "on") or (power.watch and power.watch.kind == "on")
+			or (power.queued and power.queued.kind == "on")
+	end
+	local function act()
+		if waking() then
+			log("info", "room: the wake did not happen, but a new wake is under way: the room is left on")
+			return
+		end
+		room:wake_not_done()
+	end
+	presence:check(function(st)
+		if st ~= "asleep" then
+			log("info", "room: the wake did not happen, but the console is %s on the network: the room is left on", st)
+			return
+		end
+		if not follow then return act() end
+		follow:confirm(function(elsewhere)
+			if elsewhere then return end
+			follow:confirm(function(again)
+				if not again then act() end
+			end)
+		end)
+	end)
+end
+
 function OnDriverLateInit()
 	C4:UpdateProperty("Driver Version", C4:GetDriverConfigInfo("version"))
 	if build_kind == "dev" then C4:UpdateProperty("Driver Version", C4:GetDriverConfigInfo("version") .. "-dev") end
@@ -416,7 +451,13 @@ function OnDriverLateInit()
 		if origin == "room" then room:own_command(kind == "on" and "wake" or "sleep") end
 	end
 	-- a wake or sleep that did not happen: events for programming (driver.xml 5, 6)
-	env.failed = function(kind) C4:FireEvent(kind == "on" and "Xbox Did Not Wake" or "Xbox Did Not Sleep") end
+	-- and a room's wake that did not happen turns that room back off after Room Off Delay, so it is
+	-- never left on with no picture (#53; room.lua wake_not_done: not if the console wakes meanwhile,
+	-- the room changed, or Room Follows Console is Off)
+	env.failed = function(kind, _, origin)
+		C4:FireEvent(kind == "on" and "Xbox Did Not Wake" or "Xbox Did Not Sleep")
+		if kind == "on" and origin == "room" and room then failed_room_wake() end
+	end
 	power = Power.new(env)
 	auth.on_signed_in = function() power:read() end
 	auth:load()
