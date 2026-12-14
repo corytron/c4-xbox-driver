@@ -13,8 +13,10 @@
 --        (simulation, #25: missed sleeps about 2-3x in quick wake and sleep sequences).
 -- Failures: a transport error, 5xx or a failed read is retried up to TRIES in all, RETRY_GAPS
 -- apart; a 429 waits Retry-After (capped); a 401 invalidates the XSTS and retries once; anything
--- else fails with its reason. A command not finished within EXPIRY seconds of its request is
--- dropped: a stale off is never sent late (case 6). MIN_GAP seconds between two sends.
+-- else fails with its reason; ErrorCallingWNS (Xbox Live could not reach the console) gets the
+-- normal retries first. A failure fires env.failed for the "did not wake/sleep" events. A
+-- command not finished within EXPIRY seconds of its request is dropped: a stale off is never
+-- sent late (case 6). MIN_GAP seconds between two sends.
 -- After an accepted command: local checks (presence.lua) at READS seconds; "landed" only when a
 -- check says so (section 3.4).
 --
@@ -53,7 +55,14 @@ P.ERRORS = {
 	XboxNotPaired = "console not in this account",
 	CurrentConsoleNotFound = "console not in this account",
 	XboxDataNotFound = "console not in this account",
+	-- Xbox Live accepted the call but could not pass it to the console (2026-12-14, #49: it lasted
+	-- until the console was woken by hand, while the console still answered on the LAN)
+	ErrorCallingWNS = "Xbox Live could not reach the console",
 }
+-- Errors in an accepted answer that are worth the normal retries before giving up.
+P.RETRY_ERRORS = { ErrorCallingWNS = true }
+-- Appended to a failed command's text: what a person can do instead.
+P.HINT = { on = "wake it with the controller", off = "put it to sleep from the console" }
 
 function P.new(env)
 	local self = setmetatable({ env = env }, P)
@@ -82,10 +91,23 @@ end
 
 local pump
 
+-- A command that ended without doing its job: Last Command says so, with the hint for a
+-- console Xbox Live could not reach, and env.failed (driver.lua) fires "Xbox Did Not Wake" or
+-- "Xbox Did Not Sleep" for programming (a notification, an announcement).
+local function failure(self, kind, text)
+	if text:find(P.ERRORS.ErrorCallingWNS, 1, true) then text = text .. ": " .. P.HINT[kind] end
+	note(self, text)
+	if self.env.failed then self.env.failed(kind, text) end
+end
+
 local function done(self, cmd, text)
 	if self.cmd ~= cmd then return end
 	self.cmd = nil
-	if text then note(self, text) end
+	if text and (text:find("^%a+ failed") or text:find("^%a+ dropped") or text:find("^%a+ refused")) then
+		failure(self, cmd.kind, text)
+	elseif text then
+		note(self, text)
+	end
 	pump(self)
 end
 
@@ -198,8 +220,9 @@ local function watch(self, kind)
 				end
 				if w.n < #P.READS then return step() end
 				self.watch = nil
-				note(self, kind == "off" and "console did not go to sleep (still answering after " .. P.READS[#P.READS] .. " s)"
-					or "console did not wake (no answer on the LAN after " .. P.READS[#P.READS] .. " s)")
+				local last = P.READS[#P.READS]
+				failure(self, kind, kind == "off" and "console did not go to sleep (still answering after " .. last .. " s)"
+					or "console did not wake (no answer on the LAN after " .. last .. " s)")
 				watch_ended(self)
 			end)
 		end)
@@ -244,6 +267,7 @@ local function send(self, cmd, header)
 			watch(self, cmd.kind)
 			return pump(self)
 		end
+		if r.ok and P.RETRY_ERRORS[ec] then return retry(self, cmd, name .. ": " .. P.ERRORS[ec]) end
 		if r.ok then
 			return done(self, cmd, cmd.kind .. " refused: " .. (P.ERRORS[ec] or tostring(ec)))
 		end

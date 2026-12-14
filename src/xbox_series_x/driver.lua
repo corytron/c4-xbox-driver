@@ -415,6 +415,8 @@ function OnDriverLateInit()
 	env.sent = function(kind, origin)
 		if origin == "room" then room:own_command(kind == "on" and "wake" or "sleep") end
 	end
+	-- a wake or sleep that did not happen: events for programming (driver.xml 5, 6)
+	env.failed = function(kind) C4:FireEvent(kind == "on" and "Xbox Did Not Wake" or "Xbox Did Not Sleep") end
 	power = Power.new(env)
 	auth.on_signed_in = function() power:read() end
 	auth:load()

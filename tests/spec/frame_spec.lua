@@ -47,7 +47,8 @@ describe("the frozen frame", function()
 	it("keeps the event ids and names", function()
 		local events = {}
 		for id, name in block("events"):gmatch("<event><id>(%d+)</id><name>(.-)</name>") do events[id] = name end
-		assert.same({ ["1"] = "Xbox Woke", ["2"] = "Xbox Slept", ["3"] = "Turned Room On", ["4"] = "Turned Room Off" },
+		assert.same({ ["1"] = "Xbox Woke", ["2"] = "Xbox Slept", ["3"] = "Turned Room On", ["4"] = "Turned Room Off",
+			["5"] = "Xbox Did Not Wake", ["6"] = "Xbox Did Not Sleep" },
 			events)
 	end)
 

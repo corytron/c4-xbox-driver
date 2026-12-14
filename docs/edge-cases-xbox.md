@@ -35,6 +35,7 @@ content is this driver's own.
 | A15 | **Two consoles in the house** | Both answer broadcast and SSDP. | Each driver device keeps its own Live ID and publishes it as the LIVE_ID variable. A device with Live ID empty never claims a console another device of this driver holds; with two free consoles answering it fills nothing and Console Search lists them. The `GetDeviceVariables` shape is verified on the house (2026-12-09). | [DD 4](discovery-design.md) |
 | A16 | **Console in Energy saving** | Silent to every search. | As A1; found once it is on. | [DD 4](discovery-design.md) |
 | A17 | **Spoofed discovery answers** | Anyone on the LAN can answer discovery. | An answer moves the address only to one where a unicast discovery names the stored Live ID; the remote's session key is still taken only from a reply naming it. A LAN attacker can already do more by answering unicast. | [DD 4](discovery-design.md) |
+| A18 | **Xbox Live cannot reach the asleep console** | A WakeUp gets HTTP 200 with `ErrorCallingWNS`; on 2026-12-14 it lasted at least 5 minutes, until the controller woke the console, while Xbox Live still listed it in standby and it still answered on the LAN. Cause unknown. | The normal retries (3 tries within the minute), then Last Command "Xbox Live could not reach the console (3 tries): wake it with the controller" and the event **Xbox Did Not Wake**. The room is never held up: Director switches its inputs itself. | #49 |
 
 ## B. Xbox Live sign-in (cloud power)
 
