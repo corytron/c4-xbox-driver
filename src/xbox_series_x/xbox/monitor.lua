@@ -82,26 +82,16 @@ function M:result(st)
 			-- A silence at the stored address is a sleep only if the console is silent everywhere: a
 			-- console that changed address while awake answers the broadcast (section 3.3).
 			if self.confirming then return end
-			-- Two searches: one can miss a moved console on a lossy network (simulation trials
-			-- 1005629, 6262144: a false room off), as for a failed room wake (driver.lua).
 			self.confirming = true
-			local follow = self.follow
-			return follow:confirm(function(first)
-				if first then
-					self.confirming = false
+			return self.follow:confirm(function(elsewhere)
+				self.confirming = false
+				if elsewhere then
 					self.asleep_run = 0
 					return
 				end
-				follow:confirm(function(elsewhere)
-					self.confirming = false
-					if elsewhere then
-						self.asleep_run = 0
-						return
-					end
-					if self.state ~= "asleep" and (self.state ~= "awake" or self.asleep_run >= M.SLEEP_CONFIRM) then
-						self:tell("asleep")
-					end
-				end)
+				if self.state ~= "asleep" and (self.state ~= "awake" or self.asleep_run >= M.SLEEP_CONFIRM) then
+					self:tell("asleep")
+				end
 			end)
 		end
 		return self:tell("asleep")
