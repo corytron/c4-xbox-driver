@@ -17,7 +17,9 @@ person's daytime wakes are recorded the same way: they are the comparison.
 
 Output: local/wake-watch/events.jsonl (one JSON object per line) and local/wake-watch/watch.log. No
 token is ever written there. Runs for days or weeks as a systemd --user service
-(tools/wake_watch.service); `--summary` prints the wakes recorded so far.
+(tools/wake_watch.service), with a cron line as backstop (tools/wake_watch.cron) for when the user
+manager is gone (an out-of-memory kill took it on 2026-12-14); a lock keeps it to one copy.
+`--summary` prints the wakes recorded so far.
 
 Usage: tools/wake_watch.py [--address A] [--every 5] [--misses 3] [--rescan 600]
        tools/wake_watch.py --summary
@@ -25,6 +27,7 @@ Usage: tools/wake_watch.py [--address A] [--every 5] [--misses 3] [--rescan 600]
 
 import argparse
 import calendar
+import fcntl
 import json
 import os
 import re
@@ -212,6 +215,12 @@ def main():
     if a.summary:
         return summary()
     os.makedirs(OUT, exist_ok=True)
+    # one watcher at a time: the systemd unit and the cron backstop (tools/wake_watch.cron) may both start it
+    lock = open(os.path.join(OUT, "lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return 0
     lid = live_id()
     addr_file = os.path.join(OUT, "address.txt")
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

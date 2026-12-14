@@ -1,0 +1,4 @@
+# Backstop for tools/wake_watch.py when the systemd --user manager is not running (it does not restart
+# itself after an out-of-memory kill without root). The watcher's lock makes a second start exit at once.
+# Install: (crontab -l 2>/dev/null; grep -v '^#' tools/wake_watch.cron) | crontab -
+*/5 * * * * cd "$HOME/projects/c4-xbox-driver" && /usr/bin/python3 -u tools/wake_watch.py >> local/wake-watch/stdout.log 2>&1
