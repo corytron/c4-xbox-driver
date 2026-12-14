@@ -14,6 +14,8 @@ listed; what a prerelease brought is in the release that follows it.
 
 ## Unreleased
 
+## 1.3 "Vault-Tec Lantern", build 97 (2026-12-14)
+
 ### Added
 
 - Two events for programming, **Xbox Did Not Wake** and **Xbox Did Not
