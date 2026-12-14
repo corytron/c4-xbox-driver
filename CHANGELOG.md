@@ -39,6 +39,8 @@ listed; what a prerelease brought is in the release that follows it.
 - A person putting the Xbox to sleep shortly after the driver woke it, right
   after the driver had put it to sleep, could be taken for the driver's own
   sleep, so the room stayed on.
+- The same happened when Xbox Live refused the driver's sleep and the person
+  then put the Xbox to sleep themselves.
 
 ## 1.2 "Stimpak", build 88 (2026-12-09)
 
