@@ -172,8 +172,11 @@ def sg_status(addr):
         out = r.stdout + r.stderr
     except subprocess.TimeoutExpired as e:
         out = "TIMEOUT after 60 s\n" + ((e.stdout or b"").decode() if isinstance(e.stdout, bytes) else (e.stdout or ""))
-    keep = [ln for ln in out.splitlines() if ln.startswith(("discovered", "connect", "console status", "sent Disc"))]
-    return keep or out.splitlines()[-5:]
+    # the status is printed across many lines (the library's Container): keep all of it
+    lines = out.splitlines()
+    first = next((i for i, ln in enumerate(lines) if ln.startswith("discovered")), 0)
+    keep = [ln for ln in lines[first:] if not ln.startswith(("disconnected",))]
+    return keep[:80] or lines[-5:]
 
 
 def capture(addr, lid, label):
@@ -189,8 +192,10 @@ def summary():
         if e["kind"] in ("wake", "sleep", "capture", "moved", "start"):
             extra = ""
             if e["kind"] == "capture":
-                st = [s for s in e.get("status", []) if s.startswith("console status")]
-                extra = " live=%s %s" % (e.get("live"), (st[0][:220] if st else e.get("status")))
+                st = " ".join(
+                    s.strip() for s in e.get("status", []) if not s.startswith(("discovered", "connect", "sent"))
+                )
+                extra = " live=%s %s" % ((e.get("live") or {}).get("powerState", e.get("live")), st[:400])
             elif e["kind"] == "sleep":
                 extra = " awake %ss live=%s" % (e.get("awake_s"), e.get("live"))
             print("%s %-7s%s" % (e["t"], e["kind"], extra))
