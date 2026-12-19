@@ -109,6 +109,10 @@ ENVIRONMENT = "house"
 # What start downloads first: the manifest names the release's packages, which come next.
 META_FILES = ("manifest.json", "SHA256SUMS.txt")
 HOUSE_KEYS = ("environment", "release", "build", "drivers", "debug_mode")
+# Optional: the last day of a debugging window (owner 2026-12-19: Debug Mode On on the house for
+# 30 days to catch rare events in the Composer log). Required with debug_mode: On, never with Off.
+OPTIONAL_KEYS = ("debug_until",)
+DEBUG_WINDOW_DAYS = 31
 # release: none and build: none, the start state (docs/cicd-gitops-design.md, section 6): no
 # release of this driver is meant to be installed yet.
 NONE = "none"
@@ -504,14 +508,14 @@ def drivers_problems(text):
     return problems
 
 
-def validate_house(values):
+def validate_house(values, today=None):
     """The problems with a parsed house file; an empty list when it is valid."""
     problems = []
     for key in HOUSE_KEYS:
         if key not in values:
             problems.append("missing key %s" % key)
     for key in values:
-        if key not in HOUSE_KEYS:
+        if key not in HOUSE_KEYS and key not in OPTIONAL_KEYS:
             problems.append("unknown key %s" % key)
     if "environment" in values and values["environment"] != ENVIRONMENT:
         problems.append("environment must be %s, not %r" % (ENVIRONMENT, values["environment"]))
@@ -534,11 +538,42 @@ def validate_house(values):
                 )
     if "drivers" in values:
         problems.extend(drivers_problems(values["drivers"]))
-    if "debug_mode" in values and values["debug_mode"] != "Off":
-        problems.append(
-            "debug_mode must be Off, not %r (a release never ships with debugging on)" % values["debug_mode"]
-        )
+    if "debug_mode" in values:
+        problems.extend(debug_problems(values["debug_mode"], values.get("debug_until"), today))
     return problems
+
+
+def debug_text(house):
+    """debug_mode as the brief and validate show it: Off, or On until its last day."""
+    if house["debug_mode"] == "On":
+        return "On (until %s)" % house["debug_until"]
+    return house["debug_mode"]
+
+
+def debug_problems(mode, until, today=None):
+    """debug_mode is Off, or On for a window that ends on debug_until (YYYY-MM-DD), at most
+    DEBUG_WINDOW_DAYS ahead. Once the day has passed the file fails validation, so the window
+    cannot be forgotten: the fix is debug_mode: Off and no debug_until."""
+    today = today or datetime.date.today()
+    if mode == "Off":
+        if until is not None:
+            return ["debug_until goes with debug_mode: On only; remove it with debug_mode: Off"]
+        return []
+    if mode != "On":
+        return ["debug_mode must be Off, or On with debug_until, not %r" % mode]
+    if until is None:
+        return ["debug_mode: On needs debug_until: YYYY-MM-DD, the last day of the debugging window"]
+    try:
+        day = datetime.date.fromisoformat(until) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", until, re.ASCII) else None
+    except ValueError:
+        day = None
+    if day is None:
+        return ["debug_until must be a date YYYY-MM-DD, not %r" % until]
+    if day < today:
+        return ["debug_mode: On ended on %s (debug_until): set debug_mode: Off and remove debug_until" % until]
+    if (day - today).days > DEBUG_WINDOW_DAYS:
+        return ["debug_until must be at most %d days ahead, not %s" % (DEBUG_WINDOW_DAYS, until)]
+    return []
 
 
 def load_house(path):
@@ -1361,8 +1396,12 @@ def render_brief(repo, tag, build, commit, house, deployment, hashes, attestatio
         % (VERSION_PROPERTY, build, "driver" if one else "drivers", listing(drivers), build)
     )
     add(
-        "- Every device's `%s` = %s (deploy/house.yaml); report a device that differs, do not change it."
-        % (DEBUG_PROPERTY, house["debug_mode"])
+        "- Every device's `%s` = %s (deploy/house.yaml%s); report a device that differs, do not change it."
+        % (
+            DEBUG_PROPERTY,
+            house["debug_mode"],
+            ", a debugging window until %s" % house["debug_until"] if house["debug_mode"] == "On" else "",
+        )
     )
     add(
         "- No device has a `%s` row (only a development build has one); report a device that does."
@@ -1491,7 +1530,7 @@ def check_tag_option(tag):
 
 def cmd_validate(args):
     house = load_house(args.file)
-    settings = "drivers %s, debug_mode %s" % (house["drivers"], house["debug_mode"])
+    settings = "drivers %s, debug_mode %s" % (house["drivers"], debug_text(house))
     if not names_release(house):
         print("%s: valid (release none: no release installed yet; %s)" % (display_path(args.file), settings))
         if args.online:

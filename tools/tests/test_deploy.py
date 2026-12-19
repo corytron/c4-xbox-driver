@@ -690,6 +690,32 @@ class ValidateHouseTest(unittest.TestCase):
                     self.assertTrue(found, "%s=%r should fail" % (key, value))
                     self.assertTrue(any(key in p for p in found), found)
 
+    def test_debug_window(self):
+        """Owner 2026-12-19: Debug Mode On on the house for a window with a last day, at most 31 days ahead;
+        validation fails once the day has passed, so the window is not forgotten."""
+        today = deploy.datetime.date(2026, 12, 19)
+
+        def problems(**overrides):
+            return deploy.validate_house(deploy.parse_house(house_text(**overrides)), today=today)
+
+        self.assertEqual(problems(debug_mode="On", debug_until="2027-01-18"), [])
+        self.assertEqual(problems(debug_mode="On", debug_until="2026-12-19"), [])
+        self.assertEqual(problems(debug_mode="On", debug_until="2027-01-19"), [])
+        cases = {
+            "needs debug_until": dict(debug_mode="On"),
+            "at most 31 days": dict(debug_mode="On", debug_until="2027-01-20"),
+            "ended on 2026-12-18": dict(debug_mode="On", debug_until="2026-12-18"),
+            "must be a date": dict(debug_mode="On", debug_until="2027-02-30"),
+            "With debug_mode: Off": dict(debug_mode="Off", debug_until="2027-01-18"),
+        }
+        for text, overrides in cases.items():
+            with self.subTest(text=text):
+                found = problems(**overrides)
+                self.assertTrue(any(text.lower() in p.lower() for p in found), found)
+        for until in ("18-01-2027", "2027-1-18", "soon", ""):
+            with self.subTest(until=until):
+                self.assertTrue(problems(debug_mode="On", debug_until=until))
+
     def test_missing_and_unknown_keys(self):
         self.assertIn("missing key build", self.problems(build=None))
         self.assertIn("missing key debug_mode", self.problems(debug_mode=None))
