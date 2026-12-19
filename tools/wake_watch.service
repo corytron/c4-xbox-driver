@@ -8,7 +8,8 @@ After=network-online.target
 [Service]
 WorkingDirectory=%h/projects/c4-xbox-driver
 ExecStart=/usr/bin/python3 -u tools/wake_watch.py
-Restart=always
+# on-failure: a second copy finds the lock held and exits 0; restarting it every 30 s is churn
+Restart=on-failure
 RestartSec=30
 Nice=10
 
