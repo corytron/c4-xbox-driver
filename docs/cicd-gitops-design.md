@@ -381,7 +381,14 @@ the file to these rules:
   their form is checked, since the file may name an older release than the
   tree builds; `validate --online`, `drift` and `start` hold them to exactly
   the release manifest's packages.
-- `debug_mode` is `Off`: a release never ships with debugging on. It is the
+- `debug_mode` is `Off`, or `On` with `debug_until: YYYY-MM-DD`, the last
+  day of a debugging window at most 31 days ahead (owner, 2026-12-19: Debug
+  Mode On on the house for 30 days, so rare events such as a box waking
+  itself are caught in the Composer log). The package never ships with
+  debugging on; the window is a setting on the installed devices. Once
+  `debug_until` has passed, validation fails until the file says `Off`
+  again, so the window cannot be forgotten. Debug output reaches only the
+  Composer log on the Windows VM, and only while Composer is connected. It is the
   setting the Windows session reads back on every device after an install,
   with `Driver Version`; every `driver.xml` declares both (a unit test reads
   them there). A setting of this driver worth pinning becomes a key here the
